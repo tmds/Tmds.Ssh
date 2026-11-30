@@ -505,6 +505,8 @@ Tmds.Ssh.SshClient.StartRemoteForwardAsync(Tmds.Ssh.RemoteEndPoint! bindEP, Syst
 Tmds.Ssh.SshClient.StartSocksForwardAsync(System.Net.EndPoint! bindEP, int? windowSize, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tmds.Ssh.SocksForward!>!
 Tmds.Ssh.SshClient.StartSocksForwardAsync(System.Net.EndPoint! bindEP, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tmds.Ssh.SocksForward!>!
 Tmds.Ssh.SshClientSettings
+Tmds.Ssh.SshClientSettings.AllowCompressionSideChannel.get -> bool
+Tmds.Ssh.SshClientSettings.AllowCompressionSideChannel.set -> void
 Tmds.Ssh.SshClientSettings.AutoConnect.get -> bool
 Tmds.Ssh.SshClientSettings.AutoConnect.set -> void
 Tmds.Ssh.SshClientSettings.AutoReconnect.get -> bool

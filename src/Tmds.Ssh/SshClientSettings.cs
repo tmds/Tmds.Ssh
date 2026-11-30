@@ -56,10 +56,10 @@ public sealed partial class SshClientSettings
     internal List<Name> MacAlgorithmsServerToClientOrDefault
         => _macAlgorithmsServerToClient?.AsNameList(SupportedMacAlgorithms) ?? DefaultMacAlgorithms;
     internal List<Name> EnabledCompressionAlgorithmsClientToServer
-        => !EnableCompression ? CompressionAlgorithmsDisabled
+        => (!EnableCompression || !AllowCompressionSideChannel) ? CompressionAlgorithmsDisabled
             : _compressionAlgorithmsClientToServer?.AsNameList(SupportedCompressionAlgorithms) ?? DefaultCompressionAlgorithms;
     internal List<Name> EnabledCompressionAlgorithmsServerToClient
-        => !EnableCompression ? CompressionAlgorithmsDisabled
+        => (!EnableCompression || !AllowCompressionSideChannel) ? CompressionAlgorithmsDisabled
             : _compressionAlgorithmsServerToClient?.AsNameList(SupportedCompressionAlgorithms) ?? DefaultCompressionAlgorithms;
     internal List<Name> ServerHostKeyCertificateAlgorithmsOrDefault
         => _caSignatureAlgorithms?.AsNameList(SupportedServerHostKeyCertificateAlgorithms) ?? DefaultServerHostKeyCertificateAlgorithms;
@@ -708,13 +708,39 @@ public sealed partial class SshClientSettings
     /// <summary>
     /// Gets or sets whether to use compression.
     /// </summary>
+    /// <remarks>
+    /// Compression is only used when <see cref="AllowCompressionSideChannel"/> is also set to <see langword="true"/>.
+    /// </remarks>
     public bool EnableCompression { get; set; } = false;
+
+    /// <summary>
+    /// Gets or sets whether the compression side channel is acceptable.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// When this property is <see langword="false"/>, compression algorithms that are vulnerable to the compression side channel are not used.
+    /// </para>
+    /// <para>
+    /// When compression is used, the length of the compressed packets can reveal information about the data
+    /// that is exchanged over the connection to an observer of the connection. An attacker that can influence
+    /// some of the data that is exchanged can use this to determine other, secret, data. For example, when the
+    /// connection is used for port forwarding, the forwarded data may include attacker-controlled data (such as
+    /// a web page that is retrieved over the forwarded connection) as well as secret data (such as cookies that
+    /// are sent over the forwarded connection).
+    /// </para>
+    /// <para>
+    /// Only set this property to <see langword="true"/> when all the data that is exchanged over the connection
+    /// is trusted, or when the data is not sensitive.
+    /// </para>
+    /// </remarks>
+    public bool AllowCompressionSideChannel { get; set; } = false;
 
     /// <summary>
     /// Gets or sets the permitted compression algorithms for client to server communication in order of preference.
     /// </summary>
     /// <remarks>
-    /// These algorithms are only used when <see cref="EnableCompression"/> is <see langword="true"/>.
+    /// These algorithms are only used when <see cref="EnableCompression"/> and
+    /// <see cref="AllowCompressionSideChannel"/> are <see langword="true"/>.
     /// </remarks>
     public AlgorithmList CompressionAlgorithmsClientToServer
     {
@@ -726,7 +752,7 @@ public sealed partial class SshClientSettings
     /// Gets or sets the permitted compression algorithms for server to client communication in order of preference.
     /// </summary>
     /// <remarks>
-    /// These algorithms are only used when <see cref="EnableCompression"/> is <see langword="true"/>.
+    /// These algorithms are only used when <see cref="EnableCompression"/> and <see cref="AllowCompressionSideChannel"/> are <see langword="true"/>.
     /// </remarks>
     public AlgorithmList CompressionAlgorithmsServerToClient
     {

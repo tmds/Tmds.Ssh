@@ -35,6 +35,7 @@ public class ClientSettingsTests
         Assert.Equal(new[] { new Name("hmac-sha2-256") }, settings.MacAlgorithmsClientToServer.AsNameList());
         Assert.Equal(new[] { new Name("hmac-sha2-256") }, settings.MacAlgorithmsServerToClient.AsNameList());
         Assert.False(settings.EnableCompression);
+        Assert.False(settings.AllowCompressionSideChannel);
         Assert.Equal(new[] { new Name("zlib@openssh.com"), new Name("none") }, settings.CompressionAlgorithmsClientToServer.AsNameList());
         Assert.Equal(new[] { new Name("zlib@openssh.com"), new Name("none") }, settings.CompressionAlgorithmsServerToClient.AsNameList());
         Assert.Equal(Array.Empty<Name>(), settings.LanguagesClientToServer);
@@ -46,6 +47,34 @@ public class ClientSettingsTests
         Assert.Equal(TimeSpan.FromMinutes(20), settings.ForwardX11Timeout);
         Assert.Null(settings.X11Display);
         Assert.Equal("xauth", settings.XAuthLocation);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void CompressionAlgorithmsRequireEnableCompressionAndAllowCompressionSideChannel(bool enableCompression, bool allowCompressionSideChannel)
+    {
+        var settings = new SshClientSettings()
+        {
+            EnableCompression = enableCompression,
+            AllowCompressionSideChannel = allowCompressionSideChannel,
+            CompressionAlgorithmsClientToServer = [ "zlib@openssh.com" ],
+            CompressionAlgorithmsServerToClient = [ "zlib@openssh.com" ],
+        };
+
+        // Compression is only enabled when both EnableCompression and AllowCompressionSideChannel are set.
+        if (enableCompression && allowCompressionSideChannel)
+        {
+            Assert.Equal(new[] { new Name("zlib@openssh.com") }, settings.EnabledCompressionAlgorithmsClientToServer);
+            Assert.Equal(new[] { new Name("zlib@openssh.com") }, settings.EnabledCompressionAlgorithmsServerToClient);
+        }
+        else
+        {
+            Assert.Equal(new[] { AlgorithmNames.None }, settings.EnabledCompressionAlgorithmsClientToServer);
+            Assert.Equal(new[] { AlgorithmNames.None }, settings.EnabledCompressionAlgorithmsServerToClient);
+        }
     }
 
     [Theory]
