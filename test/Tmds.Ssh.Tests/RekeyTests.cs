@@ -31,7 +31,7 @@ public class RekeyTests
     {
         using var client = await _sshServer.CreateClientAsync(settings =>
         {
-            settings.EnableCompression = true;
+            settings.EnableCompression = settings.AllowCompressionSideChannel = true;
         });
         await VerifyRekeyAsync(client);
     }

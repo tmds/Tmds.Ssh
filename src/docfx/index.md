@@ -93,7 +93,7 @@ Only AEAD ciphers are supported. AEAD ciphers perform encryption and integrity v
 Because all supported encryption algorithms are AEAD, a separate MAC algorithm is not needed.
 
 **Compression algorithms**
-- zlib@openssh.com
+- zlib@openssh.com\*\*\*
 
 **Authentication methods**
 - publickey (<xref:Tmds.Ssh.PrivateKeyCredential>)
@@ -106,6 +106,8 @@ Because all supported encryption algorithms are AEAD, a separate MAC algorithm i
 *: There are [too many private key formats](https://xkcd.com/927/). The library supports the OpenSSH format, which is the default for `ssh-keygen` and understood by all major SSH implementations. Tools like `ssh-keygen` and PuTTYgen can convert keys from other formats. If you can motivate why the library should support an additional format, open an issue to request support.
 
 **: SSH servers released in the last decade support at least one of these key exchange methods and ciphers.
+
+***: Because compression is applied at the SSH connection level, [side channel attacks are possible](https://arxiv.org/abs/2609.07709). Users can set <xref:Tmds.Ssh.SshClientSettings.AllowCompressionSideChannel> to indicate that the application trusts all channel users. When set to `false` (the default), the library does not perform compression.
 
 ### Sponsoring
 
@@ -406,7 +408,7 @@ var settings = new SshClientSettings("user@example.com")
 };
 ```
 
-To enable the use of compression algorithms (`CompressionAlgorithmsClientToServer`, `CompressionAlgorithmsServerToClient`), <xref:Tmds.Ssh.SshClientSettings.EnableCompression> must be set to `true`.
+To enable the use of compression algorithms (`CompressionAlgorithmsClientToServer`, `CompressionAlgorithmsServerToClient`), both <xref:Tmds.Ssh.SshClientSettings.EnableCompression> and <xref:Tmds.Ssh.SshClientSettings.AllowCompressionSideChannel> must be set to `true`. `AllowCompressionSideChannel` must only be enabled when all the data on the connection is trusted, or when it is not sensitive.
 
 ### Logging
 

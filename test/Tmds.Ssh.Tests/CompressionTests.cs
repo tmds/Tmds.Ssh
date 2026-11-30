@@ -19,7 +19,7 @@ public class CompressionTests
         using var _ = await _sshServer.CreateClientAsync(
             settings =>
             {
-                settings.EnableCompression = true;
+                settings.EnableCompression = settings.AllowCompressionSideChannel = true;
                 settings.CompressionAlgorithmsClientToServer = [ algorithm, "none" ];
                 settings.CompressionAlgorithmsServerToClient = [ algorithm, "none" ];
             }
@@ -46,7 +46,7 @@ public class CompressionTests
         using var _ = await _sshServer.CreateClientAsync(
             settings =>
             {
-                settings.EnableCompression = true;
+                settings.EnableCompression = settings.AllowCompressionSideChannel = true;
                 settings.CompressionAlgorithmsClientToServer = [ algorithm, "none" ];
             }
         );
@@ -59,7 +59,7 @@ public class CompressionTests
         using var _ = await _sshServer.CreateClientAsync(
             settings =>
             {
-                settings.EnableCompression = true;
+                settings.EnableCompression = settings.AllowCompressionSideChannel = true;
                 settings.CompressionAlgorithmsServerToClient = [ algorithm, "none" ];
             }
         );
@@ -72,7 +72,7 @@ public class CompressionTests
         using var _ = await _sshServer.CreateClientAsync(
             settings =>
             {
-                settings.EnableCompression = true;
+                settings.EnableCompression = settings.AllowCompressionSideChannel = true;
                 settings.CompressionAlgorithmsClientToServer = [ "dummy-algorithm", algorithm, "none" ];
                 settings.CompressionAlgorithmsServerToClient = [ "dummy-algorithm", algorithm, "none" ];
             }
@@ -86,7 +86,7 @@ public class CompressionTests
             _sshServer.CreateClientAsync(
                 settings =>
                 {
-                    settings.EnableCompression = true;
+                    settings.EnableCompression = settings.AllowCompressionSideChannel = true;
                     settings.CompressionAlgorithmsClientToServer = [ "dummy-algorithm" ];
                 }
             ));
@@ -182,7 +182,7 @@ public class CompressionTests
         => _sshServer.CreateClientAsync(
             settings =>
             {
-                settings.EnableCompression = true;
+                settings.EnableCompression = settings.AllowCompressionSideChannel = true;
                 settings.CompressionAlgorithmsClientToServer = [ algorithm, "none" ];
                 settings.CompressionAlgorithmsServerToClient = [ algorithm, "none" ];
             }
