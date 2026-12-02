@@ -2,6 +2,7 @@
 // See file LICENSE for full license details.
 
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -21,6 +22,15 @@ sealed partial class SshChannel : ISshChannel
 
         Disposed // By user
     }
+
+    // Channel data message headers:
+    // byte      message id
+    // uint32    recipient channel
+    // uint32    data length
+    private const int ChannelDataHeaderLength = 9;
+    // For SSH_MSG_CHANNEL_EXTENDED_DATA, the header also has:
+    // uint32    data_type_code
+    private const int ChannelExtendedDataHeaderLength = 13;
 
     public SshChannel(SshSession client, SequencePool sequencePool, uint channelNumber, Type channelType, int windowSize,
         Action<SshChannel>? onAbort, uint remoteChannel, int sendMaxPacket, int sendWindow)
@@ -78,6 +88,7 @@ sealed partial class SshChannel : ISshChannel
     private Sequence? _stdoutData;
     private Sequence? _stderrData;
     private int _receiveWindow;
+    private int _consumed;
     private int _sendCloseOnDispose;
     private int _disposed;
     private int _sendWindow;
@@ -145,8 +156,7 @@ sealed partial class SshChannel : ISshChannel
                     return (ChannelReadType.Closed, 0);
                 case MessageId.SSH_MSG_CHANNEL_DATA:
                     _stdoutData = packet.MovePayload();
-                    // remove SSH_MSG_CHANNEL_DATA (1), recipient channel (4), and data length (4).
-                    _stdoutData.Remove(9);
+                    _stdoutData.Remove(ChannelDataHeaderLength);
                     break;
                 case MessageId.SSH_MSG_CHANNEL_EXTENDED_DATA:
                     const int SSH_EXTENDED_DATA_STDERR = 1;
@@ -160,8 +170,7 @@ sealed partial class SshChannel : ISshChannel
                     if (data_type_code == SSH_EXTENDED_DATA_STDERR)
                     {
                         _stderrData = packet.MovePayload();
-                        // remove SSH_MSG_CHANNEL_EXTENDED_DATA (1), recipient channel (4), data_type_code (4), and data length (4).
-                        _stderrData.Remove(13);
+                        _stderrData.Remove(ChannelExtendedDataHeaderLength);
                     }
                     else
                     {
@@ -439,26 +448,43 @@ sealed partial class SshChannel : ISshChannel
         }
     }
 
-    private void AdjustChannelWindow(int bytesToAdd)
+    private void AdjustChannelWindow(int bytesConsumed)
     {
-        if (bytesToAdd <= 0)
-        {
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(bytesToAdd));
-        }
-        int newWindow = _receiveWindow -= bytesToAdd;
-        if (newWindow < 0)
-        {
-            ThrowHelper.ThrowProtocolDataWindowExceeded();
-        }
+        Debug.Assert(bytesConsumed >= 0);
+
+        // Consumed bytes that have not been granted back to the peer yet.
+        int consumed = _consumed + bytesConsumed;
 
         // Send window adjust when we drop below half the window size.
-        int adjustThreshold = WindowSize / 2;
-        if (newWindow <= adjustThreshold)
+        if (consumed >= WindowSize / 2)
         {
-            int adjust = WindowSize - newWindow;
-            _receiveWindow += adjust;
+            int window = Volatile.Read(ref _receiveWindow);
+            int grant;
+            // A window below zero tracks excess data the peer sent.
+            // We don't grant it back: only the consumed bytes beyond the excess are granted.
+            if (window < 0)
+            {
+                grant = Math.Max(consumed + window, 0);
+            }
+            else
+            {
+                grant = consumed;
+            }
 
-            TrySendChannelWindowAdjustMessage((uint)adjust);
+            _consumed = 0;
+            // All consumed bytes are added to the window: the excess is forgiven as the
+            // application consumes it (so the peer may over-run again within the excess
+            // limit), though it is never granted back.
+            Interlocked.Add(ref _receiveWindow, consumed);
+
+            if (grant > 0)
+            {
+                TrySendChannelWindowAdjustMessage((uint)grant);
+            }
+        }
+        else
+        {
+            _consumed = consumed;
         }
     }
 
@@ -487,6 +513,11 @@ sealed partial class SshChannel : ISshChannel
                 break;
             case MessageId.SSH_MSG_CHANNEL_CLOSE:
                 closeReceived = true;
+                break;
+
+            case MessageId.SSH_MSG_CHANNEL_DATA:
+            case MessageId.SSH_MSG_CHANNEL_EXTENDED_DATA:
+                HandleMsgChannelData(packet, messageId);
                 break;
         }
 
@@ -613,6 +644,51 @@ sealed partial class SshChannel : ISshChannel
             // supported for the channel, SSH_MSG_CHANNEL_FAILURE is returned.
             TrySendChannelFailureMessage();
         }
+    }
+
+    private void HandleMsgChannelData(ReadOnlyPacket packet, MessageId messageId)
+    {
+        int dataLength = GetChannelDataLength(packet, messageId);
+
+        int newWindow = Interlocked.Add(ref _receiveWindow, -dataLength);
+        if (newWindow < -Constants.MaxWindowExcess)
+        {
+            ThrowHelper.ThrowProtocolDataWindowExceeded();
+        }
+    }
+
+    private static int GetChannelDataLength(ReadOnlyPacket packet, MessageId messageId)
+    {
+        /*
+            byte      SSH_MSG_CHANNEL_DATA or SSH_MSG_CHANNEL_EXTENDED_DATA
+            uint32    recipient channel
+            uint32    data_type_code (SSH_MSG_CHANNEL_EXTENDED_DATA only)
+            string    data
+        */
+        ReadOnlySequence<byte> payload = packet.Payload;
+        int headerLength = messageId == MessageId.SSH_MSG_CHANNEL_DATA
+            ? ChannelDataHeaderLength
+            : ChannelExtendedDataHeaderLength;
+        if (payload.Length < headerLength)
+        {
+            ThrowHelper.ThrowDataUnexpectedEndOfPacket();
+        }
+
+        // The data length field precedes the data.
+        Span<byte> lengthField = stackalloc byte[4];
+        payload.Slice(headerLength - 4, 4).CopyTo(lengthField);
+        uint declaredLength = BinaryPrimitives.ReadUInt32BigEndian(lengthField);
+
+        long actualLength = payload.Length - headerLength;
+        if (declaredLength > actualLength)
+        {
+            ThrowHelper.ThrowDataUnexpectedEndOfPacket();
+        }
+        if (declaredLength < actualLength)
+        {
+            ThrowHelper.ThrowDataPacketLongerThanExpected();
+        }
+        return checked((int)declaredLength);
     }
 
     private bool ParseAndInterpretChannelRequest(ReadOnlyPacket packet)

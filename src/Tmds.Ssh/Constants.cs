@@ -11,6 +11,7 @@ static class Constants
     public const int PreferredBufferSize = 4096;
     public const int MaxDataPacketSize = 32 * 1024;
     public const int DefaultWindowSize = 64 * MaxDataPacketSize;
+    public const int MaxWindowExcess = MaxDataPacketSize; // The peer may over-run the receive window by one maximum-size data packet.
     public const int MaxParseNameLength = 128;   // Arbitrary limit, may be increased.
     public const int MaxECPointLength = 256 + 1; // Arbitrary limit, may be increased.
     public const int MaxKeyLength = 8192;        // Arbitrary limit, may be increased.
