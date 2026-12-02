@@ -354,6 +354,9 @@ public sealed class RemoteProcess : IDisposable
 
     internal bool EofSent => _channel.EofSent;
 
+    // For testing.
+    internal ISshChannel Channel => _channel;
+
     private void WriteEof(bool noThrow, bool forStream = false)
     {
         _channel.WriteEof(noThrow, forStream);
