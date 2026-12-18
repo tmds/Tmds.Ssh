@@ -315,7 +315,7 @@ sealed partial class SshSession
         }
     }
 
-    private SshChannel CreateChannel(Type channelType, int? windowSize, Action<SshChannel>? onAbort = null, uint remoteChannel = 0, int sendMaxPacket = 0, int sendWindow = 0)
+    private SshChannel CreateChannel(Type channelType, int? windowSize, Action<SshChannel>? onAbort = null, uint remoteChannel = 0, int sendMaxPacket = 0, uint sendWindow = 0)
     {
         lock (_gate)
         {
@@ -612,7 +612,7 @@ sealed partial class SshSession
         Name channelType = reader.ReadName();
         uint remoteChannel = reader.ReadUInt32();
         uint initialWindowSize = reader.ReadUInt32();
-        uint maxPacketSize = reader.ReadUInt32();
+        int maxPacketSize = SshChannel.ValidateMaxPacketSize(reader.ReadUInt32());
 
         ListenAddress listenAddress = default;
 
@@ -647,7 +647,7 @@ sealed partial class SshSession
             {
                 // Connecting to the agent is async, so don't handle the channel on the receive loop.
                 // The channel gets confirmed when we're connected to the agent, and refused when we're not.
-                _ = ForwardAgentChannelAsync(remoteChannel, checked((int)maxPacketSize), checked((int)initialWindowSize));
+                _ = ForwardAgentChannelAsync(remoteChannel, maxPacketSize, initialWindowSize);
 
                 return;
             }
@@ -668,7 +668,7 @@ sealed partial class SshSession
             // Only accept X11 channels when we've requested X11 forwarding.
             if (x11Forwarding?.HasAuthBindings == true)
             {
-                SshChannel channel = CreateChannel(typeof(SshDataStream), windowSize: null, onAbort: null, remoteChannel, checked((int)maxPacketSize), checked((int)initialWindowSize));
+                SshChannel channel = CreateChannel(typeof(SshDataStream), windowSize: null, onAbort: null, remoteChannel, maxPacketSize, initialWindowSize);
                 channel.TrySendChannelOpenConfirmationMessage(remoteChannel);
                 x11Forwarding.HandleConnection(new SshDataStream(channel), originatorAddress, originatorPort, _abortCts.Token);
                 return;
@@ -685,7 +685,7 @@ sealed partial class SshSession
 
             if (listenerInfo.Writer is not null)
             {
-                SshChannel channel = CreateChannel(typeof(SshDataStream), listenerInfo.WindowSize, onAbort: null, remoteChannel, checked((int)maxPacketSize), checked((int)initialWindowSize));
+                SshChannel channel = CreateChannel(typeof(SshDataStream), listenerInfo.WindowSize, onAbort: null, remoteChannel, maxPacketSize, initialWindowSize);
                 channel.TrySendChannelOpenConfirmationMessage(remoteChannel);
                 SshDataStream sshDataStream = new SshDataStream(channel);
 
@@ -715,7 +715,7 @@ sealed partial class SshSession
     }
 
     // Handles a channel the server opened for 'auth-agent@openssh.com' by forwarding it to the local SSH agent.
-    private async Task ForwardAgentChannelAsync(uint remoteChannel, int sendMaxPacket, int sendWindow)
+    private async Task ForwardAgentChannelAsync(uint remoteChannel, int sendMaxPacket, uint sendWindow)
     {
         Debug.Assert(_forwardAgentAddress is not null);
         CancellationToken ct = _abortCts.Token;

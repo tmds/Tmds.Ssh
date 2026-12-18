@@ -233,7 +233,8 @@ public class TerminalSizeTests
 
         public int ReceiveMaxPacket => 32 * 1024;
         public int SendMaxPacket => 32 * 1024;
-        public int WindowSize => 0;
+        public int ReceiveWindowSize => 0;
+        public uint AvailableSendWindow => 0;
         public CancellationToken ChannelAborted => CancellationToken.None;
         public int? ExitCode => null;
         public string? ExitSignal => null;
