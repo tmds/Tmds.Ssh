@@ -4,7 +4,8 @@ interface ISshChannel
 {
     int ReceiveMaxPacket { get; }
     int SendMaxPacket { get; }
-    int WindowSize { get; }
+    int ReceiveWindowSize { get; }
+    uint AvailableSendWindow { get; }
     CancellationToken ChannelAborted { get; }
     int? ExitCode { get; }
     string? ExitSignal { get; }

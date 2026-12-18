@@ -33,14 +33,14 @@ sealed partial class SshChannel : ISshChannel
     private const int ChannelExtendedDataHeaderLength = 13;
 
     public SshChannel(SshSession client, SequencePool sequencePool, uint channelNumber, Type channelType, int windowSize,
-        Action<SshChannel>? onAbort, uint remoteChannel, int sendMaxPacket, int sendWindow)
+        Action<SshChannel>? onAbort, uint remoteChannel, int sendMaxPacket, uint sendWindow)
     {
         LocalChannel = channelNumber;
         _client = client;
         _sequencePool = sequencePool;
         // Round up to the pool buffer size.
         _windowSize = Math.Max(windowSize, Constants.PreferredBufferSize);
-        _receiveWindow = WindowSize;
+        _receiveWindow = ReceiveWindowSize;
         _channelType = channelType;
         _onAbort = onAbort;
 
@@ -63,7 +63,8 @@ sealed partial class SshChannel : ISshChannel
     public bool EofSent => _eofSent;
     public int SendMaxPacket { get; private set; }
     public int ReceiveMaxPacket => Constants.MaxDataPacketSize;
-    public int WindowSize => _windowSize;
+    public int ReceiveWindowSize => _windowSize;
+    public uint AvailableSendWindow => Volatile.Read(ref _sendWindow);
 
     internal uint LocalChannel { get; set; }
     private uint RemoteChannel { get; set; }
@@ -91,7 +92,7 @@ sealed partial class SshChannel : ISshChannel
     private int _consumed;
     private int _sendCloseOnDispose;
     private int _disposed;
-    private int _sendWindow;
+    private uint _sendWindow;
     private Exception? _abortReason = null;
     private bool _eofSent;
     private bool _closeReceived;
@@ -294,7 +295,7 @@ sealed partial class SshChannel : ISshChannel
         {
             ThrowIfAborted(forStream);
 
-            int sendWindow = Volatile.Read(ref _sendWindow);
+            uint sendWindow = Volatile.Read(ref _sendWindow);
             if (sendWindow > 0)
             {
                 // We need to check the cancellation token in case we send a huge amount of data
@@ -306,9 +307,9 @@ sealed partial class SshChannel : ISshChannel
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                int toSend = Math.Min(sendWindow, memory.Length);
+                int toSend = (int)Math.Min(sendWindow, (uint)memory.Length);
                 toSend = Math.Min(toSend, SendMaxPacket);
-                if (Interlocked.CompareExchange(ref _sendWindow, sendWindow - toSend, sendWindow) == sendWindow)
+                if (Interlocked.CompareExchange(ref _sendWindow, sendWindow - (uint)toSend, sendWindow) == sendWindow)
                 {
                     TrySendChannelDataMessage(memory.Slice(0, toSend));
                     memory = memory.Slice(toSend);
@@ -456,7 +457,7 @@ sealed partial class SshChannel : ISshChannel
         int consumed = _consumed + bytesConsumed;
 
         // Send window adjust when we drop below half the window size.
-        if (consumed >= WindowSize / 2)
+        if (consumed >= ReceiveWindowSize / 2)
         {
             int window = Volatile.Read(ref _receiveWindow);
             int grant;
@@ -604,14 +605,16 @@ sealed partial class SshChannel : ISshChannel
         var reader = packet.GetReader();
         reader.ReadByte();   // SSH_MSG_CHANNEL_WINDOW_ADJUST
         reader.SkipUInt32(); // recipient channel
-        int bytesToAdd = checked((int)reader.ReadUInt32()); // bytes to add
+        uint bytesToAdd = reader.ReadUInt32(); // bytes to add
         reader.ReadEnd();
-        int newSize = Interlocked.Add(ref _sendWindow, bytesToAdd);
-        if (newSize < 0)
+
+        uint newSize = Interlocked.Add(ref _sendWindow, bytesToAdd);
+        long previousSize = (long)newSize - bytesToAdd;
+        if (previousSize < 0) // Wrapped past uint.MaxValue.
         {
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(bytesToAdd));
+            ThrowHelper.ThrowProtocolChannelWindowExceeded();
         }
-        if (newSize == bytesToAdd) // _sendWindow was zero.
+        if (previousSize == 0) // _sendWindow was zero.
         {
             _sendWindowAvailableEvent.Release();
         }
@@ -631,8 +634,19 @@ sealed partial class SshChannel : ISshChannel
         reader.ReadByte();   // SSH_MSG_CHANNEL_OPEN_CONFIRMATION
         reader.SkipUInt32(); // recipient channel
         RemoteChannel = reader.ReadUInt32(); // sender channel
-        _sendWindow = checked((int)reader.ReadUInt32()); // initial window size
-        SendMaxPacket = checked((int)reader.ReadUInt32()); // maximum packet size
+        _sendWindow = reader.ReadUInt32(); // initial window size
+        SendMaxPacket = ValidateMaxPacketSize(reader.ReadUInt32()); // maximum packet size
+    }
+
+    internal static int ValidateMaxPacketSize(uint maxPacketSize)
+    {
+        if (maxPacketSize == 0)
+        {
+            ThrowHelper.ThrowProtocolInvalidMaxPacketSize();
+        }
+        // The peer's maximum is an upper bound: sending smaller packets is allowed.
+        // Don't send larger packets than we're willing to buffer.
+        return (int)Math.Min(maxPacketSize, (uint)Constants.MaxDataPacketSize);
     }
 
     private void HandleMsgChannelRequest(ReadOnlyPacket packet)

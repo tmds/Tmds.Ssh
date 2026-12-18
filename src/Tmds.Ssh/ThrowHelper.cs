@@ -154,4 +154,16 @@ static class ThrowHelper
     {
         throw new ProtocolException("The peer sent more data than the window allowed.");
     }
+
+    [DoesNotReturn]
+    public static void ThrowProtocolInvalidMaxPacketSize()
+    {
+        throw new ProtocolException("The maximum packet size is not valid.");
+    }
+
+    [DoesNotReturn]
+    public static void ThrowProtocolChannelWindowExceeded()
+    {
+        throw new ProtocolException("The peer sent a window adjustment that overflows the maximum window size.");
+    }
 }

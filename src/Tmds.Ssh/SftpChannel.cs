@@ -1933,11 +1933,15 @@ sealed partial class SftpChannel : IDisposable
         maxWriteLength = Math.Min(MaxBufferSize, maxWriteLength);
         _maxWritePayload = (int)maxWriteLength;
 
+        // Upper bound on the number of channel buffers when channel window is too high to be an effective bound.
+        const int MaxBuffers = 256;
+
         // Scale the number of concurrent buffers to match the channel window size.
         // Buffers beyond what the window can hold would just block on channel writes.
-        int maxDownloadBuffers = Math.Max(1, _channel.WindowSize / _maxReadPayload);
+        // Downloads are bounded by our receive window, uploads by the peer's receive window (our send window).
+        int maxDownloadBuffers = Math.Clamp(_channel.ReceiveWindowSize / _maxReadPayload, 1, MaxBuffers);
         int writePayload = _maxWritePayload > 0 ? _maxWritePayload : Constants.MaxDataPacketSize;
-        int maxUploadBuffers = Math.Max(1, _channel.WindowSize / writePayload);
+        int maxUploadBuffers = (int)Math.Clamp(_channel.AvailableSendWindow / (uint)writePayload, 1u, (uint)MaxBuffers);
         _downloadBufferSemaphore = new SemaphoreSlim(maxDownloadBuffers, maxDownloadBuffers);
         _uploadBufferSemaphore = new SemaphoreSlim(maxUploadBuffers, maxUploadBuffers);
     }

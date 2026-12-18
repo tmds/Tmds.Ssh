@@ -117,6 +117,85 @@ public class ChannelWindowTests
         Assert.Equal(1024, bytesRead);
     }
 
+    [Fact]
+    public async Task PeerOfferingLargeInitialWindowIsAccepted()
+    {
+        using var client = await _sshServer.CreateClientAsync();
+        SshChannel channel = await OpenChannelAsync(client);
+
+        // RFC 4254, section 5.2: the initial window size is a uint32,
+        // so it may be up to 2^32 - 1 (ProFTPD's mod_sftp uses 4 GiB).
+        var sequencePool = new SequencePool();
+        Packet packet = sequencePool.CreateChannelOpenConfirmationMessage(
+            remoteChannel: 0, localChannel: 0, localWindowSize: uint.MaxValue, maxPacketSize: 32768);
+        channel.QueueReceivedPacket(packet);
+
+        Assert.Equal(32768, channel.SendMaxPacket);
+
+        // The window is wide enough to write without waiting for an adjustment.
+        await channel.WriteAsync(new byte[1024]);
+    }
+
+    [Fact]
+    public async Task PeerSendingLargeWindowAdjustIsAccepted()
+    {
+        using var client = await _sshServer.CreateClientAsync();
+        SshChannel channel = await OpenChannelAsync(client);
+
+        // Bytes to add is a uint32. Adding int.MaxValue to the window the
+        // server granted initially exceeds int range but stays within uint32.
+        var sequencePool = new SequencePool();
+        channel.QueueReceivedPacket(sequencePool.CreateChannelWindowAdjustMessage(0, (uint)int.MaxValue));
+    }
+
+    [Fact]
+    public async Task WindowAdjustBeyondMaximumIsRejected()
+    {
+        using var client = await _sshServer.CreateClientAsync();
+        SshChannel channel = await OpenChannelAsync(client);
+
+        // RFC 4254, section 5.2: the window may not exceed 2^32 - 1 bytes.
+        var sequencePool = new SequencePool();
+        channel.QueueReceivedPacket(sequencePool.CreateChannelOpenConfirmationMessage(
+            remoteChannel: 0, localChannel: 0, localWindowSize: uint.MaxValue, maxPacketSize: 32768));
+
+        Packet packet = sequencePool.CreateChannelWindowAdjustMessage(0, 1);
+        Assert.Throws<ProtocolException>(() => channel.QueueReceivedPacket(packet));
+        packet.Dispose();
+    }
+
+    [Fact]
+    public async Task PeerAdvertisingZeroMaxPacketIsRejected()
+    {
+        using var client = await _sshServer.CreateClientAsync();
+        SshChannel channel = await OpenChannelAsync(client);
+
+        // A maximum packet size of zero would make WriteAsync keep sending
+        // empty data messages without making progress.
+        var sequencePool = new SequencePool();
+        Packet packet = sequencePool.CreateChannelOpenConfirmationMessage(
+            remoteChannel: 0, localChannel: 0, localWindowSize: 1024, maxPacketSize: 0);
+        Assert.Throws<ProtocolException>(() => channel.QueueReceivedPacket(packet));
+        packet.Dispose();
+    }
+
+    [Theory]
+    [InlineData(1024u, 1024)]                  // small values are honored
+    [InlineData(65536u, Constants.MaxDataPacketSize)]   // larger values are capped
+    [InlineData(uint.MaxValue, Constants.MaxDataPacketSize)]
+    public async Task PeerMaxPacketSizeIsCapped(uint peerMaxPacketSize, int expected)
+    {
+        using var client = await _sshServer.CreateClientAsync();
+        SshChannel channel = await OpenChannelAsync(client);
+
+        var sequencePool = new SequencePool();
+        Packet packet = sequencePool.CreateChannelOpenConfirmationMessage(
+            remoteChannel: 0, localChannel: 0, localWindowSize: 1024, maxPacketSize: peerMaxPacketSize);
+        channel.QueueReceivedPacket(packet);
+
+        Assert.Equal(expected, channel.SendMaxPacket);
+    }
+
     [Theory]
     [InlineData(100, 0)]    // declared data length beyond the packet length
     [InlineData(1, 2)]      // declared data length shorter than the packet length
