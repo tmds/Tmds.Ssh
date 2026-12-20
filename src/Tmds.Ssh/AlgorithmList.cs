@@ -25,7 +25,7 @@ public sealed class AlgorithmList : IList<string>
 
     internal AlgorithmList(List<Name> algorithms)
     {
-        _algorithms = algorithms;
+        _algorithms = new List<Name>(algorithms);
     }
 
     internal List<Name> AsNameList() => _algorithms;

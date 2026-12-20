@@ -49,6 +49,41 @@ public class ClientSettingsTests
         Assert.Equal("xauth", settings.XAuthLocation);
     }
 
+    [Fact]
+    public void MutatingAlgorithmListDoesNotAffectOtherSettings()
+    {
+        var first = new SshClientSettings();
+        first.KeyExchangeAlgorithms.Remove("curve25519-sha256");
+        first.ServerHostKeyAlgorithms.Remove("ssh-ed25519");
+        first.EncryptionAlgorithmsClientToServer.Remove("chacha20-poly1305@openssh.com");
+        first.EncryptionAlgorithmsServerToClient.Remove("chacha20-poly1305@openssh.com");
+        first.MacAlgorithmsClientToServer.Remove("hmac-sha2-256");
+        first.MacAlgorithmsServerToClient.Remove("hmac-sha2-256");
+        first.CompressionAlgorithmsClientToServer.Remove("none");
+        first.CompressionAlgorithmsServerToClient.Remove("none");
+        first.ServerHostKeyCertificateAlgorithms.Remove("ssh-ed25519");
+
+        // A new settings instance has the default algorithms.
+        var second = new SshClientSettings();
+        Assert.Contains("curve25519-sha256", second.KeyExchangeAlgorithms);
+        Assert.Contains("ssh-ed25519", second.ServerHostKeyAlgorithms);
+        Assert.Contains("chacha20-poly1305@openssh.com", second.EncryptionAlgorithmsClientToServer);
+        Assert.Contains("chacha20-poly1305@openssh.com", second.EncryptionAlgorithmsServerToClient);
+        Assert.Contains("hmac-sha2-256", second.MacAlgorithmsClientToServer);
+        Assert.Contains("hmac-sha2-256", second.MacAlgorithmsServerToClient);
+        Assert.Contains("none", second.CompressionAlgorithmsClientToServer);
+        Assert.Contains("none", second.CompressionAlgorithmsServerToClient);
+        Assert.Contains("ssh-ed25519", second.ServerHostKeyCertificateAlgorithms);
+
+        // The supported algorithms are unchanged.
+        Assert.Contains(new Name("curve25519-sha256"), SshClientSettings.SupportedKeyExchangeAlgorithms);
+        Assert.Contains(new Name("ssh-ed25519"), SshClientSettings.SupportedServerHostKeyAlgorithms);
+
+        // An explicitly assigned algorithm list is not filtered out.
+        second.ServerHostKeyAlgorithms = new AlgorithmList { "ssh-ed25519" };
+        Assert.Equal(new[] { new Name("ssh-ed25519") }, second.ServerHostKeyAlgorithmsOrDefault);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
