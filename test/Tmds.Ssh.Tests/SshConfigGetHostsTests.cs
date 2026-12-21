@@ -107,6 +107,20 @@ public class SshConfigGetHostsTests
     }
 
     [Fact]
+    public void GetHosts_SelfIncludingConfig_Throws()
+    {
+        using TempFile file = new TempFile(Path.GetTempFileName());
+        File.WriteAllText(file.Path, $"""
+            Include {file.Path}
+
+            Host myserver
+                HostName 10.0.0.1
+            """);
+
+        Assert.Throws<IOException>(() => SshConfig.GetHosts([file.Path]));
+    }
+
+    [Fact]
     public void GetHosts_Deduplicated()
     {
         using TempFile file = CreateConfigFile("""

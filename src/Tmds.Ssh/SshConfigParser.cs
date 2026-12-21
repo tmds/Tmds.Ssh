@@ -9,6 +9,7 @@ namespace Tmds.Ssh;
 sealed class SshConfigParser
 {
     private const int MaxKeywordLength = 50; // large enough to fit keywords.
+    private const int MaxIncludeDepth = 16;  // OpenSSH's limit for recursive Include directives.
     private const string WhiteSpace = " \t";
 
     private static string Home => SshClientSettings.Home;
@@ -78,7 +79,12 @@ sealed class SshConfigParser
     public string? XAuthLocation { get; set; }
 
     internal static void CollectHosts(string filePath, string includeBasePath, HashSet<string> hosts)
+        => CollectHosts(filePath, includeBasePath, hosts, depth: 0);
+
+    private static void CollectHosts(string filePath, string includeBasePath, HashSet<string> hosts, int depth)
     {
+        ThrowIfIncludeDepthExceeded(depth);
+
         foreach (string line in ReadConfigLines(filePath))
         {
             if (!TryGetLineAsSpan(line, out ReadOnlySpan<char> remainder))
@@ -114,7 +120,7 @@ sealed class SshConfigParser
                     }
                     foreach (var includedFile in Glob(path))
                     {
-                        CollectHosts(includedFile, includeBasePath, hosts);
+                        CollectHosts(includedFile, includeBasePath, hosts, depth + 1);
                     }
                 }
             }
@@ -140,7 +146,7 @@ sealed class SshConfigParser
         foreach (var configFile in configFiles)
         {
             string includeBasePath = Path.GetDirectoryName(configFile)!;
-            ConfigureFromConfigFile(config, host, originalhost, configFile, includeBasePath, ref performSecondPass, isSecondPass: false);
+            ConfigureFromConfigFile(config, host, originalhost, configFile, includeBasePath, ref performSecondPass, isSecondPass: false, depth: 0);
         }
 
         config.HostName ??= host; // TODO: TOKEN expand.
@@ -151,7 +157,7 @@ sealed class SshConfigParser
             foreach (var configFile in configFiles)
             {
                 string includeBasePath = Path.GetDirectoryName(configFile)!;
-                ConfigureFromConfigFile(config, host, originalhost, configFile, includeBasePath, ref performSecondPass, isSecondPass: true);
+                ConfigureFromConfigFile(config, host, originalhost, configFile, includeBasePath, ref performSecondPass, isSecondPass: true, depth: 0);
             }
         }
 
@@ -185,8 +191,10 @@ sealed class SshConfigParser
         }
     }
 
-    private static void ConfigureFromConfigFile(SshConfigParser config, string host, string originalhost, string filename, string includeBasePath, ref bool performSecondPass, bool isSecondPass)
+    private static void ConfigureFromConfigFile(SshConfigParser config, string host, string originalhost, string filename, string includeBasePath, ref bool performSecondPass, bool isSecondPass, int depth)
     {
+        ThrowIfIncludeDepthExceeded(depth);
+
         Span<char> keywordBuffer = stackalloc char[MaxKeywordLength];
         bool isMatch = true;
         foreach (string line in ReadConfigLines(filename))
@@ -248,7 +256,7 @@ sealed class SshConfigParser
                         }
                         foreach (var includefile in Glob(path))
                         {
-                            ConfigureFromConfigFile(config, host, originalhost, includefile, includeBasePath, ref performSecondPass, isSecondPass);
+                            ConfigureFromConfigFile(config, host, originalhost, includefile, includeBasePath, ref performSecondPass, isSecondPass, depth + 1);
                         }
                     }
 
@@ -1056,6 +1064,14 @@ sealed class SshConfigParser
     {
         remainder = line.AsSpan().Trim(WhiteSpace);
         return !remainder.IsEmpty && remainder[0] != '#';
+    }
+
+    private static void ThrowIfIncludeDepthExceeded(int depth)
+    {
+        if (depth > MaxIncludeDepth)
+        {
+            throw new IOException("Too many recursive configuration includes.");
+        }
     }
 }
 

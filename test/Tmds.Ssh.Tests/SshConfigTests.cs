@@ -265,6 +265,18 @@ public class SshConfigTests
     }
 
     [Fact]
+    public async Task Include_SelfIncludingConfig_Throws()
+    {
+        using TempFile tempFile = new TempFile(Path.GetTempFileName());
+        File.WriteAllText(tempFile.Path, $"Include {tempFile.Path}");
+
+        IOException ex = await Assert.ThrowsAsync<IOException>(
+            () => SshConfigParser.DetermineConfigForHost(userName: null, host: "", port: null, new Dictionary<SshConfigOption, SshConfigOptionValue>(), [tempFile.Path], cancellationToken: default).AsTask());
+
+        Assert.Contains("Too many recursive configuration includes", ex.Message);
+    }
+
+    [Fact]
     public async Task AlgorithmParsing()
     {
         const string Config =
