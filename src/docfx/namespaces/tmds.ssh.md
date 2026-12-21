@@ -21,9 +21,10 @@ In production, the log level should be set to `Information` or higher.
 Under these levels, the logged messages may include:
 - usernames
 - hostnames
+- key exchange algorithms
 - key types
 - authentication methods
 - public keys
-- file paths (including those of private keys)
+- key file paths
 
-The `Debug` and `Trace` loglevels should not be used in production. Under the `Trace` level all packets are logged. This will expose sensitive data related to the SSH connection and the application itself.
+At `Trace` level, all packets are logged, including their payloads. This level **exposes sensitive data** such as passwords and other credentials, and channel data such as keystrokes typed into a remote shell. `Trace` is intended for protocol-level debugging of the SSH connection itself. **Do not enable `Trace` in production, and do not share `Trace` logs.**

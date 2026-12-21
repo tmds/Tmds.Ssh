@@ -426,7 +426,9 @@ using ILoggerFactory loggerFactory = LoggerFactory.Create(builder =>
 using var sshClient = new SshClient("user@example.com", loggerFactory);
 ```
 
-The `Information` level logs connection details such as hostnames, usernames, key exchange algorithms, and authentication methods. This is sufficient to diagnose connection issues. The `Debug` and `Trace` levels expose additional sensitive data including key types, public keys, and file paths. At `Trace` level, all packets are logged.
+The `Information` level logs connection details such as hostnames, usernames, key exchange algorithms, authentication methods, key types, public keys, and key file paths. This is sufficient to diagnose connection issues.
+
+At `Trace` level, all packets are logged, including their payloads. This level **exposes sensitive data** such as passwords and other credentials, and channel data such as keystrokes typed into a remote shell. `Trace` is intended for protocol-level debugging of the SSH connection itself. **Do not enable `Trace` in production, and do not share `Trace` logs.**
 
 ## Executing Commands, Shells and Subsystems
 
