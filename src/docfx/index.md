@@ -100,6 +100,7 @@ Because all supported encryption algorithms are AEAD, a separate MAC algorithm i
 - publickey from SSH Agent (<xref:Tmds.Ssh.SshAgentCredentials>)
 - publickey with OpenSSH certificate (<xref:Tmds.Ssh.CertificateCredential>)
 - password (<xref:Tmds.Ssh.PasswordCredential>)
+- keyboard-interactive (<xref:Tmds.Ssh.KeyboardInteractiveCredential>)
 - gssapi-with-mic (<xref:Tmds.Ssh.KerberosCredential>)
 - none (<xref:Tmds.Ssh.NoCredential>)
 
@@ -294,12 +295,13 @@ A <xref:Tmds.Ssh.PasswordCredential> authenticates with a password. The password
 Credentials = [ new PasswordCredential("password") ]
 ```
 
-The callback receives a <xref:Tmds.Ssh.PasswordPromptContext> with connection info and non-interactive state:
+The callback receives a <xref:Tmds.Ssh.PasswordPromptContext> with connection info, the number of attempts, and non-interactive state. Returning `null` stops password authentication.
 
 ```csharp
 Credentials = [ new PasswordCredential((context, cancellationToken) =>
 {
-    if (context.IsNonInteractive)
+    // Don't prompt when not interactive and only allow one attempt.
+    if (context.IsNonInteractive || context.Attempt > 1)
     {
         return ValueTask.FromResult((string?)null);
     }
@@ -310,6 +312,45 @@ Credentials = [ new PasswordCredential((context, cancellationToken) =>
     string prompt = $"{context.ConnectionInfo.UserName}@{context.ConnectionInfo.HostName}'s password: ";
     Console.Write(prompt);
     return ValueTask.FromResult(Console.ReadLine());
+}) ]
+```
+
+#### Keyboard-Interactive Authentication
+
+A <xref:Tmds.Ssh.KeyboardInteractiveCredential> authenticates using the `keyboard-interactive` method (RFC 4256).
+
+The credential takes a <xref:Tmds.Ssh.KeyboardInteractivePromptHandler> callback that answers the server's prompts. The callback receives a <xref:Tmds.Ssh.KeyboardInteractiveContext> with connection info, the round, the prompts to answer, the number of attempts, and non-interactive state. Returning `null` stops keyboard-interactive authentication.
+
+```csharp
+Credentials = [ new KeyboardInteractiveCredential((context, cancellationToken) =>
+{
+    // Don't prompt when not interactive and only allow one attempt.
+    if (context.IsNonInteractive || context.Attempt > 1)
+    {
+        return ValueTask.FromResult((IReadOnlyList<string>?)null);
+    }
+
+    if (!string.IsNullOrEmpty(context.Instruction))
+    {
+        Console.WriteLine(context.Instruction);
+    }
+
+    if (context.Prompts.Count == 0)
+    {
+        // A round without prompts carries information for the user; answer it with an empty list.
+        return ValueTask.FromResult<IReadOnlyList<string>?>([]);
+    }
+
+    // Suspend the connect timeout while we're prompting.
+    context.SuspendConnectTimeout();
+
+    List<string> answers = new(context.Prompts.Count);
+    foreach (var prompt in context.Prompts)
+    {
+        Console.Write(prompt.Text);
+        answers.Add(Console.ReadLine()!);
+    }
+    return ValueTask.FromResult<IReadOnlyList<string>?>(answers);
 }) ]
 ```
 

@@ -58,6 +58,7 @@ sealed class SshConfigParser
     public Name[]? PreferredAuthentications { get; set; }
     public bool? PubKeyAuthentication { get; set; }
     public bool? PasswordAuthentication { get; set; }
+    public bool? KbdInteractiveAuthentication { get; set; }
     public bool? BatchMode { get; set; }
     public bool? GssApiAuthentication { get; set; }
     public bool? GssApiDelegateCredentials { get; set; }
@@ -583,7 +584,7 @@ sealed class SshConfigParser
                 config.BatchMode ??= ParseYesNoKeywordValue(keyword, ref remainder);
                 break;
             case "kbdinteractiveauthentication":
-                ThrowUnsupportedWhenKeywordValueIsNot(keyword, ref remainder, "yes");
+                config.KbdInteractiveAuthentication ??= ParseYesNoKeywordValue(keyword, ref remainder);
                 break;
 
             case "identitiesonly":

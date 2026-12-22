@@ -66,6 +66,13 @@ sealed partial class SshSession
                     authResult = await PasswordAuth.TryAuthenticate(passwordCredential, context, ConnectionInfo, Logger, connectCancellation).ConfigureAwait(false);
                 }
             }
+            else if (credential is KeyboardInteractiveCredential keyboardInteractiveCredential)
+            {
+                if (TryMethod(AlgorithmNames.KeyboardInteractive))
+                {
+                    authResult = await KeyboardInteractiveAuth.TryAuthenticate(keyboardInteractiveCredential, context, ConnectionInfo, Logger, connectCancellation).ConfigureAwait(false);
+                }
+            }
             else if (credential is PrivateKeyCredential keyCredential)
             {
                 if (TryMethod(AlgorithmNames.PublicKey))

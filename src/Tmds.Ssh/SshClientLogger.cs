@@ -431,6 +431,12 @@ static partial class SshClientLogger
         Message = "Banner: {BannerMessage}")]
     public static partial void Banner(this ILogger<SshClient> logger, string bannerMessage);
 
+    [LoggerMessage(
+        EventId = 54,
+        Level = LogLevel.Information,
+        Message = "Auth using keyboard-interactive")]
+    public static partial void KeyboardInteractiveAuth(this ILogger<SshClient> logger);
+
     struct PacketPayload // TODO: implement ISpanFormattable
     {
         private static readonly int MaxDataLength = 2 * PrettyBytePrinter.BytesPerLine;

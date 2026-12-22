@@ -60,6 +60,7 @@ public sealed class SshConfigSettings
     private TimeSpan _connectTimeout = SshClientSettings.DefaultConnectTimeout;
     private HostAuthentication? _hostAuthentication;
     private PasswordPrompt? _passwordPrompt;
+    private KeyboardInteractivePromptHandler? _keyboardInteractivePromptHandler;
     private BannerHandler? _bannerHandler = SshClientSettings.DefaultBannerHandler;
     private Action<PostConfigureContext>? _postConfigure;
 
@@ -180,6 +181,20 @@ public sealed class SshConfigSettings
             ThrowIfLocked();
 
             _hostAuthentication = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the prompt handler for keyboard-interactive authentication.
+    /// </summary>
+    public KeyboardInteractivePromptHandler? KeyboardInteractivePromptHandler
+    {
+        get => _keyboardInteractivePromptHandler;
+        set
+        {
+            ThrowIfLocked();
+
+            _keyboardInteractivePromptHandler = value;
         }
     }
 

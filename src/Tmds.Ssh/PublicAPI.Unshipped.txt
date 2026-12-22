@@ -245,6 +245,26 @@ Tmds.Ssh.ISftpDirectory.UploadFileAsync(string! localFilePath, string! remoteFil
 Tmds.Ssh.ISftpDirectory.UploadFileAsync(System.IO.Stream! source, string! remoteFilePath, bool overwrite = false, Tmds.Ssh.UnixFilePermissions createPermissions = Tmds.Ssh.UnixFilePermissions.OtherWrite | Tmds.Ssh.UnixFilePermissions.OtherRead | Tmds.Ssh.UnixFilePermissions.GroupWrite | Tmds.Ssh.UnixFilePermissions.GroupRead | Tmds.Ssh.UnixFilePermissions.UserWrite | Tmds.Ssh.UnixFilePermissions.UserRead, Tmds.Ssh.SftpProgressHandler? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Tmds.Ssh.KerberosCredential
 Tmds.Ssh.KerberosCredential.KerberosCredential(System.Net.NetworkCredential? credential = null, bool delegateCredential = false, string? targetName = null) -> void
+Tmds.Ssh.KeyboardInteractiveContext
+Tmds.Ssh.KeyboardInteractiveContext.Attempt.get -> int
+Tmds.Ssh.KeyboardInteractiveContext.ConnectionInfo.get -> Tmds.Ssh.SshConnectionInfo!
+Tmds.Ssh.KeyboardInteractiveContext.Instruction.get -> string!
+Tmds.Ssh.KeyboardInteractiveContext.IsNonInteractive.get -> bool
+Tmds.Ssh.KeyboardInteractiveContext.KeyboardInteractiveContext() -> void
+Tmds.Ssh.KeyboardInteractiveContext.PromptItem
+Tmds.Ssh.KeyboardInteractiveContext.PromptItem.IsSecret.get -> bool
+Tmds.Ssh.KeyboardInteractiveContext.PromptItem.IsSecret.init -> void
+Tmds.Ssh.KeyboardInteractiveContext.PromptItem.PromptItem() -> void
+Tmds.Ssh.KeyboardInteractiveContext.PromptItem.Text.get -> string!
+Tmds.Ssh.KeyboardInteractiveContext.PromptItem.Text.init -> void
+Tmds.Ssh.KeyboardInteractiveContext.Prompts.get -> System.Collections.Generic.IReadOnlyList<Tmds.Ssh.KeyboardInteractiveContext.PromptItem>!
+Tmds.Ssh.KeyboardInteractiveContext.ResumeConnectTimeout() -> void
+Tmds.Ssh.KeyboardInteractiveContext.Round.get -> int
+Tmds.Ssh.KeyboardInteractiveContext.SuspendConnectTimeout() -> void
+Tmds.Ssh.KeyboardInteractiveContext.Title.get -> string!
+Tmds.Ssh.KeyboardInteractiveCredential
+Tmds.Ssh.KeyboardInteractiveCredential.KeyboardInteractiveCredential(Tmds.Ssh.KeyboardInteractivePromptHandler! promptHandler) -> void
+Tmds.Ssh.KeyboardInteractivePromptHandler
 Tmds.Ssh.KnownHostResult
 Tmds.Ssh.KnownHostResult.Changed = 2 -> Tmds.Ssh.KnownHostResult
 Tmds.Ssh.KnownHostResult.Revoked = 1 -> Tmds.Ssh.KnownHostResult
@@ -614,6 +634,7 @@ Tmds.Ssh.SshConfigOption.HostKeyAlgorithms = 17 -> Tmds.Ssh.SshConfigOption
 Tmds.Ssh.SshConfigOption.Hostname = 0 -> Tmds.Ssh.SshConfigOption
 Tmds.Ssh.SshConfigOption.IdentitiesOnly = 24 -> Tmds.Ssh.SshConfigOption
 Tmds.Ssh.SshConfigOption.IdentityFile = 10 -> Tmds.Ssh.SshConfigOption
+Tmds.Ssh.SshConfigOption.KbdInteractiveAuthentication = 36 -> Tmds.Ssh.SshConfigOption
 Tmds.Ssh.SshConfigOption.KexAlgorithms = 18 -> Tmds.Ssh.SshConfigOption
 Tmds.Ssh.SshConfigOption.MACs = 19 -> Tmds.Ssh.SshConfigOption
 Tmds.Ssh.SshConfigOption.PasswordAuthentication = 28 -> Tmds.Ssh.SshConfigOption
@@ -654,6 +675,8 @@ Tmds.Ssh.SshConfigSettings.HostAuthentication.get -> Tmds.Ssh.HostAuthentication
 Tmds.Ssh.SshConfigSettings.HostAuthentication.set -> void
 Tmds.Ssh.SshConfigSettings.Options.get -> System.Collections.Generic.Dictionary<Tmds.Ssh.SshConfigOption, Tmds.Ssh.SshConfigOptionValue>!
 Tmds.Ssh.SshConfigSettings.Options.set -> void
+Tmds.Ssh.SshConfigSettings.KeyboardInteractivePromptHandler.get -> Tmds.Ssh.KeyboardInteractivePromptHandler?
+Tmds.Ssh.SshConfigSettings.KeyboardInteractivePromptHandler.set -> void
 Tmds.Ssh.SshConfigSettings.PasswordPrompt.get -> Tmds.Ssh.PasswordPrompt?
 Tmds.Ssh.SshConfigSettings.PasswordPrompt.set -> void
 Tmds.Ssh.SshConfigSettings.PostConfigure.get -> System.Action<Tmds.Ssh.SshConfigSettings.PostConfigureContext>?
@@ -824,6 +847,7 @@ Tmds.Ssh.UploadEntriesOptions.UploadEntriesOptions() -> void
 virtual Tmds.Ssh.BannerHandler.Invoke(Tmds.Ssh.BannerMessageContext context) -> void
 virtual Tmds.Ssh.DownloadEntriesOptions.ReplaceCharacters.Invoke(System.ReadOnlySpan<char> invalidPath, System.ReadOnlySpan<char> invalidChars, System.Span<char> buffer) -> System.ReadOnlySpan<char>
 virtual Tmds.Ssh.HostAuthentication.Invoke(Tmds.Ssh.HostAuthenticationContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+virtual Tmds.Ssh.KeyboardInteractivePromptHandler.Invoke(Tmds.Ssh.KeyboardInteractiveContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>?>
 virtual Tmds.Ssh.LocalFileEntryPredicate.Invoke(ref Tmds.Ssh.LocalFileEntry entry) -> bool
 virtual Tmds.Ssh.PasswordPrompt.Invoke(Tmds.Ssh.PasswordPromptContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
 virtual Tmds.Ssh.SftpFileEntryPredicate.Invoke(ref Tmds.Ssh.SftpFileEntry entry) -> bool

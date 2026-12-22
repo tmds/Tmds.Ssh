@@ -14,6 +14,11 @@ partial class UserAuthentication
     // https://datatracker.ietf.org/doc/html/rfc4462 - GSS-API User Authentication
     public sealed class GssApiAuth
     {
+        // The message ids are shared with 'keyboard-interactive'
+        // (SSH_MSG_USERAUTH_INFO_REQUEST/INFO_RESPONSE, RFC 4256).
+        private const MessageId SSH_MSG_USERAUTH_GSSAPI_RESPONSE = (MessageId)60;
+        private const MessageId SSH_MSG_USERAUTH_GSSAPI_TOKEN = (MessageId)61;
+
         // Kerberos - 1.2.840.113554.1.2.2 - This is DER encoding of the OID.
         private static ReadOnlySpan<byte> KRB5_OID => [0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x12, 0x01, 0x02, 0x02];
 
@@ -99,7 +104,7 @@ partial class UserAuthentication
                 {
                     return false;
                 }
-                else if (messageId != MessageId.SSH_MSG_USERAUTH_GSSAPI_RESPONSE)
+                else if (messageId != SSH_MSG_USERAUTH_GSSAPI_RESPONSE)
                 {
                     ThrowHelper.ThrowDataUnexpectedValue();
                 }
@@ -191,7 +196,7 @@ partial class UserAuthentication
             */
             using var packet = sequencePool.RentPacket();
             var writer = packet.GetWriter();
-            writer.WriteMessageId(MessageId.SSH_MSG_USERAUTH_GSSAPI_TOKEN);
+            writer.WriteMessageId(SSH_MSG_USERAUTH_GSSAPI_TOKEN);
             writer.WriteString(token);
             return packet.Move();
         }
@@ -256,7 +261,7 @@ partial class UserAuthentication
             MessageId b = reader.ReadMessageId();
             switch (b)
             {
-                case MessageId.SSH_MSG_USERAUTH_GSSAPI_TOKEN:
+                case SSH_MSG_USERAUTH_GSSAPI_TOKEN:
                     return reader.ReadStringAsBytes();
                 case MessageId.SSH_MSG_USERAUTH_FAILURE:
                     return null;

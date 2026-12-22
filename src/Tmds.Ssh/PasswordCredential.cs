@@ -53,6 +53,11 @@ public struct PasswordPromptContext
     /// <summary>
     /// Gets the attempt number (1-based).
     /// </summary>
+    /// <remarks>
+    /// The library starts a new attempt when the server rejects the password. The handler stops
+    /// retrying by returning <see langword="null"/>; the library limits the number of failed
+    /// attempts to a maximum of 16.
+    /// </remarks>
     public int Attempt { get; }
 
     /// <summary>

@@ -99,6 +99,26 @@ public class SshServer : IDisposable
         this(null, messageSink)
     { }
 
+    // Runs a command inside the server container (using 'sh -c').
+    public string[] ExecInContainer(string command)
+        => Run("podman", ["exec", _containerId, "sh", "-c", command]);
+
+    // Configures the pam_kbdtest PAM module by writing its scenario file.
+    // The scenario describes the info messages and prompts the module produces;
+    // it is re-read on every authentication attempt. It only has effect when the
+    // server's config enables 'UsePAM'.
+    public void ConfigurePamHandler(string scenario)
+    {
+        if (!scenario.EndsWith('\n'))
+        {
+            scenario += "\n";
+        }
+        // Write the scenario inside the container. The content is shell-single-quoted;
+        // it may contain newlines, control characters, and colons.
+        string quoted = "'" + scenario.Replace("'", "'\\''") + "'";
+        ExecInContainer($"printf '%s' {quoted} > /etc/pam_kbdtest_scenario");
+    }
+
     private void WriteMessage(string message)
     {
         _messageSink.OnMessage(new Xunit.v3.DiagnosticMessage(message));

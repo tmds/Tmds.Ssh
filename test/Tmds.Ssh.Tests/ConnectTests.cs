@@ -192,6 +192,29 @@ public class ConnectTests
         }
     }
 
+    [Fact]
+    public async Task LibraryCapsFailedAttempts()
+    {
+        // A prompt handler that never gives up cannot be kept in an authentication loop
+        // forever: the library stops retrying after 16 failed attempts (Constants.MaxAuthAttempts).
+        int attempts = 0;
+        var settings = new SshClientSettings(_sshServer.Destination)
+        {
+            UserKnownHostsFilePaths = [ _sshServer.KnownHostsFilePath ],
+            Credentials = [ new PasswordCredential((ctx, ct) =>
+            {
+                attempts = ctx.Attempt;
+                return ValueTask.FromResult<string?>("wrong");
+            }) ],
+        };
+        using var client = new SshClient(settings);
+
+        // The test completing shows the client did not retry indefinitely.
+        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+
+        Assert.Equal(16, attempts);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(1000)]

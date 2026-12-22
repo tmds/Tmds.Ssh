@@ -36,7 +36,9 @@ partial class UserAuthentication
                 }
 
                 AuthResult result = await context.ReceiveAuthResultAsync(ct).ConfigureAwait(false);
-                if (result == AuthResult.Failure)
+                // Stop after a bounded number of attempts so a server that keeps rejecting
+                // cannot keep the client in an authentication loop forever.
+                if (result == AuthResult.Failure && attempt < Constants.MaxAuthAttempts)
                 {
                     continue;
                 }
