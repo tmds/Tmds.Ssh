@@ -155,6 +155,7 @@ partial class SshClientSettings
         bool addPubKeyCredentials = (config.PubKeyAuthentication ?? true) && IsAcceptedAuthentication(AlgorithmNames.PublicKey);
         bool addGssApiCredentials = (config.GssApiAuthentication ?? false) && IsAcceptedAuthentication(AlgorithmNames.GssApiWithMic);
         bool addPasswordCredential = (config.PasswordAuthentication ?? true) && IsAcceptedAuthentication(AlgorithmNames.Password);
+        bool addKbdIntCredential = (config.KbdInteractiveAuthentication ?? true) && IsAcceptedAuthentication(AlgorithmNames.KeyboardInteractive);
         bool addSshAgentCredentials = config.IdentitiesOnly != true && addPubKeyCredentials;
         bool addNone = IsAcceptedAuthentication(AlgorithmNames.None);
 
@@ -229,6 +230,18 @@ partial class SshClientSettings
                         }
 
                         addPasswordCredential = false;
+                    }
+                }
+                else if (algorithm == AlgorithmNames.KeyboardInteractive)
+                {
+                    if (addKbdIntCredential)
+                    {
+                        if (options.KeyboardInteractivePromptHandler is { } handler)
+                        {
+                            credentials.Add(new KeyboardInteractiveCredential(handler));
+                        }
+
+                        addKbdIntCredential = false;
                     }
                 }
                 else if (algorithm == AlgorithmNames.None)
@@ -356,6 +369,7 @@ partial class SshClientSettings
                 ConnectTimeout = options.ConnectTimeout,
                 HostAuthentication = options.HostAuthentication,
                 PasswordPrompt = options.PasswordPrompt,
+                KeyboardInteractivePromptHandler = options.KeyboardInteractivePromptHandler,
                 BannerHandler = options.BannerHandler,
                 PostConfigure = options.PostConfigure
             };

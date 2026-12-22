@@ -192,5 +192,10 @@ public enum SshConfigOption
     /// <summary>
     /// Whether to use compression.
     /// </summary>
-    Compression
+    Compression,
+
+    /// <summary>
+    /// Whether to use keyboard-interactive authentication.
+    /// </summary>
+    KbdInteractiveAuthentication
 }

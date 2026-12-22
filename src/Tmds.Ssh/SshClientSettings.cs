@@ -493,7 +493,7 @@ public sealed partial class SshClientSettings
     public bool HashKnownHosts { get; set; } = DefaultHashKnownHosts;
 
     /// <summary>
-    /// Gets or sets whether to allow interactive prompts during callbacks. This affects the <see cref="HostAuthenticationContext.IsNonInteractive"/> and <see cref="PasswordPromptContext.IsNonInteractive"/> properties.
+    /// Gets or sets whether to allow interactive prompts during callbacks. This affects the <see cref="HostAuthenticationContext.IsNonInteractive"/>, <see cref="PasswordPromptContext.IsNonInteractive"/>, and <see cref="KeyboardInteractiveContext.IsNonInteractive"/> properties.
     /// </summary>
     /// <remarks>
     /// <para>Defaults to <see langword="false"/>.</para>

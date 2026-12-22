@@ -40,11 +40,23 @@ RUN dos2unix /home/testuser/.ssh/authorized_keys
 # Disable PAM.
 RUN sed -i 's/UsePAM yes/UsePAM no/g' /etc/ssh/sshd_config.d/50-redhat.conf
 
+# Build the PAM module for the keyboard-interactive tests. The PAM stack is only used
+# by servers whose test config enables 'UsePAM yes'; the default has PAM disabled.
+COPY pam_kbdtest.c /tmp/pam_kbdtest.c
+RUN dnf install -y gcc pam-devel && \
+    cc -shared -fPIC -O2 -o /usr/lib64/security/pam_kbdtest.so /tmp/pam_kbdtest.c && \
+    printf 'auth required pam_kbdtest.so\naccount required pam_permit.so\nsession required pam_permit.so\n' > /etc/pam.d/sshd && \
+    echo 'prompt:0:Password:secret' > /etc/pam_kbdtest_scenario && \
+    dnf remove -y gcc pam-devel && \
+    rm -rf /var/cache/yum/* /tmp/pam_kbdtest.c
+
 # Remove custom crypto policies.
 RUN rm /etc/ssh/sshd_config.d/40-redhat-crypto-policies.conf
 
 # Disable penalties.
 RUN echo 'PerSourcePenaltyExemptList "0.0.0.0/0,::/0"' > /etc/ssh/sshd_config.d/99-no-per-source-penalty.conf
+# Allow the client to reach its attempt cap before the server disconnects (sshd's default MaxAuthTries is 6).
+RUN echo 'MaxAuthTries 32' > /etc/ssh/sshd_config.d/99-max-auth-tries.conf
 # Accept TEST_ENVVAR.
 RUN echo 'AcceptEnv TEST_ENVVAR' > /etc/ssh/sshd_config.d/99-accept-envvar.conf
 # Enable X11 forwarding.

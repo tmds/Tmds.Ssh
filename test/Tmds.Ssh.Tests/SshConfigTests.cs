@@ -17,6 +17,7 @@ public class SshConfigTests
     UserKnownHostsFile /user1 /user2
     PreferredAuthentications auth1,auth2
     PubKeyAuthentication no
+    KbdInteractiveAuthentication no
     IdentityFile /identity1
     IdentityFile /identity2
     GssApiAuthentication yes
@@ -50,6 +51,7 @@ public class SshConfigTests
     PreferredAuthentications auth3,auth4
     # skip IdentityFile because it is additive.
     PubKeyAuthentication yes
+    KbdInteractiveAuthentication yes
     GssApiAuthentication no
     GssApiDelegateCredentials no
     GssApiServerIdentity serverid2
@@ -108,6 +110,7 @@ public class SshConfigTests
         Assert.Equal(8000, config.RequiredRSASize);
         Assert.Equal(true, config.Compression);
         Assert.Equal(false, config.PubKeyAuthentication);
+        Assert.Equal(false, config.KbdInteractiveAuthentication);
         Assert.Equal(true, config.GssApiAuthentication);
         Assert.Equal(true, config.GssApiDelegateCredentials);
         Assert.Equal("serverid", config.GssApiServerIdentity);

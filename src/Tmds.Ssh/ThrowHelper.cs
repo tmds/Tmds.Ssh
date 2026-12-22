@@ -20,6 +20,12 @@ static class ThrowHelper
     }
 
     [DoesNotReturn]
+    public static void ThrowKeyboardInteractiveResponseCountMismatch(int responsesCount, int promptsCount)
+    {
+        throw new InvalidOperationException($"The prompt handler returned {responsesCount} responses while the round has {promptsCount} prompts.");
+    }
+
+    [DoesNotReturn]
     public static void ThrowDataUnexpectedEndOfPacket()
     {
         throw new InvalidDataException("Unexpected end of packet.");
