@@ -210,7 +210,7 @@ public class ConnectTests
         using var client = new SshClient(settings);
 
         // The test completing shows the client did not retry indefinitely.
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
 
         Assert.Equal(16, attempts);
     }
@@ -233,6 +233,72 @@ public class ConnectTests
             });
         SshConnectionException exception = await Assert.ThrowsAnyAsync<SshConnectionException>(() => client.ConnectAsync());
         Assert.IsType<TimeoutException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task ConnectRefused()
+    {
+        // Connect to a port where no one is listening.
+        IPAddress address = IPAddress.Loopback;
+        int port;
+        using (var s = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp))
+        {
+            s.Bind(new IPEndPoint(address, 0));
+            port = (s.LocalEndPoint as IPEndPoint)!.Port;
+        }
+
+        using var client = new SshClient(
+            new SshClientSettings($"user@{address}:{port}"));
+        var exception = await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
+        Assert.Equal(ConnectFailedReason.NetworkFailed, exception.Reason);
+        Assert.IsType<SocketException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task ProtocolError()
+    {
+        // Connect to a server that sends an unsupported protocol version string.
+        IPAddress address = IPAddress.Loopback;
+        using var listener = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        listener.Bind(new IPEndPoint(address, 0));
+        listener.Listen();
+        int port = (listener.LocalEndPoint as IPEndPoint)!.Port;
+        _ = Task.Run(async () =>
+        {
+            using Socket server = await listener.AcceptAsync();
+            await server.SendAsync("SSH-1.5-Garbage\r\n"u8.ToArray());
+            server.Shutdown(SocketShutdown.Both);
+        });
+
+        using var client = new SshClient(
+            new SshClientSettings($"user@{address}:{port}"));
+        var exception = await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
+        Assert.Equal(ConnectFailedReason.ProtocolError, exception.Reason);
+        Assert.IsType<ProtocolException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task NetworkFailedWhenServerClosesConnection()
+    {
+        // Connect to a server that closes the TCP connection without sending its identification string.
+        IPAddress address = IPAddress.Loopback;
+        using var listener = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        listener.Bind(new IPEndPoint(address, 0));
+        listener.Listen();
+        int port = (listener.LocalEndPoint as IPEndPoint)!.Port;
+        _ = Task.Run(async () =>
+        {
+            using Socket server = await listener.AcceptAsync();
+            var buffer = new byte[256];
+            await server.ReceiveAsync(buffer); // the client's identification string
+            server.Shutdown(SocketShutdown.Both);
+        });
+
+        using var client = new SshClient(
+            new SshClientSettings($"user@{address}:{port}"));
+        var exception = await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
+        Assert.Equal(ConnectFailedReason.NetworkFailed, exception.Reason);
+        Assert.IsType<ConnectionClosedException>(exception.InnerException);
     }
 
     [Theory]

@@ -123,7 +123,15 @@ partial class UserAuthentication
             reader.ReadEnd();
 
             var promptContext = new KeyboardInteractiveContext(connectionInfo, title, instruction, prompts, round, attempt, connectCancellation);
-            IReadOnlyList<string>? responses = await credential.GetResponsesAsync(promptContext, ct).ConfigureAwait(false);
+            IReadOnlyList<string>? responses;
+            try
+            {
+                responses = await credential.GetResponsesAsync(promptContext, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                throw SshConnectFailedException.FromUserCallback("keyboard-interactive prompt handler", e, connectionInfo);
+            }
             connectCancellation.ResumeTimeout();
 
             if (responses is null)

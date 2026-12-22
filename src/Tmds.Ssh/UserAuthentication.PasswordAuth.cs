@@ -18,7 +18,14 @@ partial class UserAuthentication
             {
                 var ctx = new PasswordPromptContext(connectionInfo, ++attempt, connectCancellation);
                 string? password;
-                password = await passwordCredential.GetPasswordAsync(ctx, ct).ConfigureAwait(false);
+                try
+                {
+                    password = await passwordCredential.GetPasswordAsync(ctx, ct).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    throw SshConnectFailedException.FromUserCallback("password prompt handler", e, connectionInfo);
+                }
                 connectCancellation.ResumeTimeout();
 
                 if (password is null)

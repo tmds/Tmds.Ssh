@@ -37,7 +37,7 @@ abstract class KeyExchange<TKeyPair, TPublicKey> : IKeyExchangeAlgorithm
             }
             catch (Exception ex)
             {
-                throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Cannot determine shared secret.", connectionInfo, ex);
+                throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Cannot determine shared secret.", connectionInfo, ex);
             }
 
             byte[] exchangeHash = CalculateExchangeHash(sequencePool, input.ConnectionInfo, input.ClientKexInitMsg, input.ServerKexInitMsg, serverReply.publicHostKey.RawData, keyPair, serverReply.serverPublicKey, sharedSecret, HashAlgorithmName);
@@ -92,12 +92,12 @@ abstract class KeyExchange<TKeyPair, TPublicKey> : IKeyExchangeAlgorithm
         Name hostKeyAlgorithm = AlgorithmNames.GetHostKeyAlgorithmForSignatureAlgorithm(hostKey.ReceivedKeyType, algorithmName);
         if (!allowedHostKeyAlgorithms.Contains(hostKeyAlgorithm))
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Signature type {algorithmName} is not accepted.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Signature type {algorithmName} is not accepted.", connectionInfo);
         }
 
         if (!hostKey.PublicKey.VerifySignature(algorithmName, data, signature))
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Signature does not match host key.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Signature does not match host key.", connectionInfo);
         }
     }
 

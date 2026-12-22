@@ -107,6 +107,15 @@ Tmds.Ssh.BannerMessageContext.Log() -> void
 Tmds.Ssh.BannerMessageContext.Message.get -> string!
 Tmds.Ssh.CertificateCredential
 Tmds.Ssh.CertificateCredential.CertificateCredential(string! path, Tmds.Ssh.PrivateKeyCredential! privateKey) -> void
+Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.AuthenticationFailed = 3 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.ConnectionAborted = 7 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.KeyExchangeFailed = 1 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.NetworkFailed = 5 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.ProtocolError = 6 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.Timeout = 4 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.Unexpected = 0 -> Tmds.Ssh.ConnectFailedReason
+Tmds.Ssh.ConnectFailedReason.UntrustedPeer = 2 -> Tmds.Ssh.ConnectFailedReason
 Tmds.Ssh.Credential
 Tmds.Ssh.DownloadEntriesOptions
 Tmds.Ssh.DownloadEntriesOptions.DownloadEntriesOptions() -> void
@@ -686,6 +695,9 @@ Tmds.Ssh.SshConfigSettings.PostConfigureContext.IsProxy.get -> bool
 Tmds.Ssh.SshConfigSettings.PostConfigureContext.PostConfigureContext() -> void
 Tmds.Ssh.SshConfigSettings.PostConfigureContext.Settings.get -> Tmds.Ssh.SshClientSettings!
 Tmds.Ssh.SshConfigSettings.SshConfigSettings() -> void
+Tmds.Ssh.SshConnectFailedException
+Tmds.Ssh.SshConnectFailedException.ConnectionInfo.get -> Tmds.Ssh.SshConnectionInfo!
+Tmds.Ssh.SshConnectFailedException.Reason.get -> Tmds.Ssh.ConnectFailedReason
 Tmds.Ssh.SshConnectionClosedException
 Tmds.Ssh.SshConnectionException
 Tmds.Ssh.SshConnectionInfo

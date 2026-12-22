@@ -121,7 +121,7 @@ sealed class StreamSshConnection : SshConnection
             int received = await ReceiveAsync(ct).ConfigureAwait(false);
             if (received == 0)
             {
-                throw new ProtocolException("Client closed connection while receiving line.");
+                throw new ConnectionClosedException("Peer closed connection while receiving line.");
             }
         }
     }
@@ -205,7 +205,7 @@ sealed class StreamSshConnection : SshConnection
                 }
                 else
                 {
-                    throw new ProtocolException("Client closed connection while receiving packet.");
+                    throw new ConnectionClosedException("Peer closed connection while receiving packet.");
                 }
             }
         }

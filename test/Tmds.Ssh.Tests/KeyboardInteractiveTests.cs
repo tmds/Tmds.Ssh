@@ -196,7 +196,7 @@ public class KeyboardInteractiveTests
         var settings = CreateSettings((ctx, ct) => ValueTask.FromResult<IReadOnlyList<string>?>(null));
         using var client = new SshClient(settings);
 
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
     }
 
     [Fact]
@@ -245,7 +245,7 @@ public class KeyboardInteractiveTests
         using var client = new SshClient(settings);
 
         // The test completing shows the client did not retry indefinitely.
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
     }
 
     [Fact]
@@ -296,8 +296,33 @@ public class KeyboardInteractiveTests
         settings.ConnectTimeout = TimeSpan.FromSeconds(1);
         using var client = new SshClient(settings);
 
-        ConnectFailedException exception = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+        SshConnectFailedException exception = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
         Assert.Equal(ConnectFailedReason.Timeout, exception.Reason);
+    }
+
+    [Fact]
+    public async Task PromptHandlerCancellationFromUnrelatedTokenIsUnexpected()
+    {
+        // An OperationCanceledException from a token that is unrelated to the connect
+        // operation (not the ConnectAsync token, not Dispose, not the connect timeout)
+        // must not be reported as a Timeout.
+        _sshServer.ConfigurePamHandler("prompt:0:Password:secret");
+        using CancellationTokenSource cts = new();
+        var settings = CreateSettings((ctx, ct) =>
+        {
+            if (ctx.Prompts.Count == 0)
+            {
+                return ValueTask.FromResult<IReadOnlyList<string>?>([]);
+            }
+            cts.Cancel();
+            throw new OperationCanceledException("The application is shutting down.", cts.Token);
+        });
+        using var client = new SshClient(settings);
+
+        SshConnectFailedException exception = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
+        Assert.Equal(ConnectFailedReason.Unexpected, exception.Reason);
+        var oce = Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);
+        Assert.Equal(cts.Token, oce.CancellationToken);
     }
 
     [Fact]
@@ -366,7 +391,7 @@ public class KeyboardInteractiveTests
         using var client = new SshClient(settings);
 
         // The test completing shows the client did not retry indefinitely.
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
 
         Assert.Equal(4, attempts);
     }
@@ -390,7 +415,7 @@ public class KeyboardInteractiveTests
         using var client = new SshClient(settings);
 
         // The test completing shows the client did not retry indefinitely.
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
 
         Assert.Equal(16, attempts);
     }
@@ -403,7 +428,7 @@ public class KeyboardInteractiveTests
             ValueTask.FromResult<IReadOnlyList<string>?>([ "secret", "extra" ]));
         using var client = new SshClient(settings);
 
-        ConnectFailedException exception = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+        SshConnectFailedException exception = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 }
@@ -450,6 +475,6 @@ public class MultiFactorAuthTests
         });
         using var client = new SshClient(settings);
 
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
     }
 }

@@ -244,7 +244,7 @@ public class PrivateKeyCredentialTests
 
         bool promptCalled = false;
 
-        await Assert.ThrowsAsync<ConnectFailedException>(() =>
+        await Assert.ThrowsAsync<SshConnectFailedException>(() =>
             RunWithKeyConversion(mismatchedKeyFile.Path, async (string localKey) =>
             {
                 await EncryptSshKey(localKey, "RFC4716", TestPassword, "aes256-ctr");
@@ -275,7 +275,7 @@ public class PrivateKeyCredentialTests
             return new PrivateKeyCredential(localKey);
         }, async (SshClient client) =>
         {
-            var exc = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+            var exc = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
         });
     }
 
@@ -288,7 +288,7 @@ public class PrivateKeyCredentialTests
             return new PrivateKeyCredential(localKey, "invalid");
         }, async (SshClient client) =>
         {
-            var exc = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+            var exc = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
         });
     }
 

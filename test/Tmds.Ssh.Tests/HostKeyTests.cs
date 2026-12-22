@@ -44,7 +44,7 @@ public class HostKeyTests
         Assert.Empty(certInfo.Principals);
 
         var connectionInfo = new SshConnectionInfo { HostName = "127.0.0.1" };
-        var ex = Assert.Throws<ConnectFailedException>(() =>
+        var ex = Assert.Throws<SshConnectFailedException>(() =>
             HostKeyVerification.CheckCertificate(connectionInfo, certInfo, SshClientSettings.DefaultServerHostKeyCertificateAlgorithms));
         Assert.Equal(ConnectFailedReason.KeyExchangeFailed, ex.Reason);
     }
@@ -56,7 +56,7 @@ public class HostKeyTests
         Assert.Equal(["other.example.com"], certInfo.Principals);
 
         var connectionInfo = new SshConnectionInfo { HostName = "127.0.0.1" };
-        var ex = Assert.Throws<ConnectFailedException>(() =>
+        var ex = Assert.Throws<SshConnectFailedException>(() =>
             HostKeyVerification.CheckCertificate(connectionInfo, certInfo, SshClientSettings.DefaultServerHostKeyCertificateAlgorithms));
         Assert.Equal(ConnectFailedReason.KeyExchangeFailed, ex.Reason);
     }

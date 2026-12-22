@@ -9,16 +9,19 @@ static class HostKeyVerification
 {
     public static void CheckAllowedHostKeyAlgoritms(SshConnectionInfo connectionInfo, SshKeyData public_host_key, IReadOnlyList<Name> allowedHostKeyAlgorithms)
     {
+        // Set ServerKey before it can be rejected, so a failure from this method
+        // carries the key the server presented. During a rekey, this overwrites the
+        // established session's ServerKey with the newly presented (rejected) key;
+        // the session aborts on failure, so this only affects what the aborted
+        // session's ConnectionInfo reports.
+        connectionInfo.ServerKey = new HostKey(public_host_key);
+
         Name hostKeyType = public_host_key.Type;
         // Verify the HostKey is permitted by HostKeyAlgorithms.
         if (!IsAlgorithmAllowed(AlgorithmNames.GetHostKeyAlgorithmsForHostKeyType(ref hostKeyType), allowedHostKeyAlgorithms))
         {
-            // Don't throw ConnectFailedException as we haven't assigned SshConnectionInfo.ServerKey.
-            throw new SshConnectionException($"Server host key type {public_host_key.Type} is not accepted.");
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server host key type {public_host_key.Type} is not accepted.", connectionInfo);
         }
-
-        HostKey hostKey = new HostKey(public_host_key);
-        connectionInfo.ServerKey = hostKey;
     }
 
     public static void CheckMinimumRSAKeySize(SshConnectionInfo connectionInfo, int minimumRSAKeySize)
@@ -26,13 +29,13 @@ static class HostKeyVerification
         {
             if (connectionInfo.ServerKey.PublicKey is RsaPublicKey rsaPublicKey && rsaPublicKey.KeySize < minimumRSAKeySize)
             {
-                throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server RSA key size {rsaPublicKey.KeySize} is less than {minimumRSAKeySize}.", connectionInfo);
+                throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server RSA key size {rsaPublicKey.KeySize} is less than {minimumRSAKeySize}.", connectionInfo);
             }
         }
         {
             if (connectionInfo.ServerKey.CertificateInfo?.CAPublicKey is RsaPublicKey rsaPublicKey && rsaPublicKey.KeySize < minimumRSAKeySize)
             {
-                throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server CA RSA key size {rsaPublicKey.KeySize} is less than {minimumRSAKeySize}.", connectionInfo);
+                throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server CA RSA key size {rsaPublicKey.KeySize} is less than {minimumRSAKeySize}.", connectionInfo);
             }
         }
     }
@@ -43,13 +46,13 @@ static class HostKeyVerification
         Name[] keySignatureAlgorithms = AlgorithmNames.GetSignatureAlgorithmsForKeyType(certInfo.IssuerKey.SshKeyData.Type);
         if (!IsAlgorithmAllowed(keySignatureAlgorithms, allowedCASignaturelgorithms))
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server CA signature algorithm {certInfo.IssuerKey.Type} is not accepted.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server CA signature algorithm {certInfo.IssuerKey.Type} is not accepted.", connectionInfo);
         }
 
         // Critical options musn't be ignored.
         if (certInfo.HasCriticalOptions)
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server certificate includes unknown critical options.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server certificate includes unknown critical options.", connectionInfo);
         }
 
         // Check if the certificate matches the hostname.
@@ -65,14 +68,14 @@ static class HostKeyVerification
         }
         if (!principalMatches)
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server certificate does not match the connection hostname.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server certificate does not match the connection hostname.", connectionInfo);
         }
 
         // Check the expiration.
         DateTimeOffset now = DateTimeOffset.UtcNow;
         if (now < certInfo.ValidAfter || now >= certInfo.ValidBefore)
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server certificate has expired.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"Server certificate has expired.", connectionInfo);
         }
 
         // Check the signature.
@@ -83,12 +86,12 @@ static class HostKeyVerification
 
         if (!allowedCASignaturelgorithms.Contains(algorithmName))
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"CA signature type {algorithmName} is not accepted.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, $"CA signature type {algorithmName} is not accepted.", connectionInfo);
         }
 
         if (!certInfo.CAPublicKey.VerifySignature(algorithmName, certInfo.SignedData.Span, signature))
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Server certificate signature does not match CA key.", connectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Server certificate signature does not match CA key.", connectionInfo);
         }
 
 #if DEBUG
