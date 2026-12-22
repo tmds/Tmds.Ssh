@@ -139,6 +139,7 @@ sealed partial class SshSession
     private async Task RunConnectionAsync(ConnectCallback? connect, ConnectContext? connectContext, TimeSpan connectTimeout, CancellationToken connectCt, TaskCompletionSource<bool> connectTcs)
     {
         SshConnection? connection = null;
+        ConnectCancellation? connectCancellation = null;
 
         try
         {
@@ -170,7 +171,7 @@ sealed partial class SshSession
             // * Dispose is called (_abortCts)
             // * CancellationToken parameter from ConnectAsync (connectCt)
             // * Timeout from connectTimeout, SshClientSettions.ConnectTimeout.
-            using var connectCancellation = new ConnectCancellation(connectTimeout, connectCt, _abortCts.Token, outer: connectContext?.ConnectCancellation);
+            connectCancellation = new ConnectCancellation(connectTimeout, connectCt, _abortCts.Token, outer: connectContext?.ConnectCancellation);
 
             bool isProxy = connectContext is not null;
             Debug.Assert(!isProxy || connectContext is ProxyConnectContext);
@@ -179,8 +180,22 @@ sealed partial class SshSession
             {
                 Debug.Assert(_destination is not null);
                 Debug.Assert(_sshConfigOptions is not null);
-                _settings = await SshClientSettings.LoadFromConfigAsync(userName, host, port, _sshConfigOptions, connectCancellation.Token).ConfigureAwait(false);
-                _sshConfigOptions.PostConfigure?.Invoke(new SshConfigSettings.PostConfigureContext(isProxy, _settings));
+                try
+                {
+                    _settings = await SshClientSettings.LoadFromConfigAsync(userName, host, port, _sshConfigOptions, connectCancellation.Token).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    throw new SshConnectFailedException(ConnectFailedReason.Unexpected, $"Cannot load the ssh configuration: {e.Message}", ConnectionInfo, e);
+                }
+                try
+                {
+                    _sshConfigOptions.PostConfigure?.Invoke(new SshConfigSettings.PostConfigureContext(isProxy, _settings));
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    throw SshConnectFailedException.FromUserCallback("PostConfigure callback", e, ConnectionInfo);
+                }
             }
 
             // Normalize the hostname to lowercase.
@@ -215,10 +230,7 @@ sealed partial class SshSession
             await connection.SendPacketAsync(localExchangeInitMsg.Clone(), connectCancellation.Token).ConfigureAwait(false);
             {
                 using Packet remoteExchangeInitMsg = await connection.ReceivePacketAsync(connectCancellation.Token).ConfigureAwait(false);
-                if (remoteExchangeInitMsg.IsEmpty)
-                {
-                    ThrowHelper.ThrowProtocolUnexpectedPeerClose();
-                }
+                ThrowHelper.ThrowIfConnectionClosedOrDisconnected(remoteExchangeInitMsg);
                 await PerformKeyExchangeAsync(context, remoteExchangeInitMsg, localExchangeInitMsg, connectCancellation.Token).ConfigureAwait(false);
             }
 
@@ -248,7 +260,7 @@ sealed partial class SshSession
 
             // In case the operation was canceled, change the exception based on the
             // token that triggered the cancellation.
-            // We want to throw ConnectFailedException, except when the user CancellationToken was cancelled.
+            // We want to throw SshConnectFailedException, except when the user CancellationToken was cancelled.
             if (e is OperationCanceledException)
             {
                 if (connectCt.IsCancellationRequested)
@@ -261,18 +273,30 @@ sealed partial class SshSession
                 }
                 else if (_abortCts.IsCancellationRequested)
                 {
-                    e = new ConnectFailedException(ConnectFailedReason.ConnectionAborted, $"The connection was aborted: {e.Message}", ConnectionInfo, _abortReason!);
+                    e = new SshConnectFailedException(ConnectFailedReason.ConnectionAborted, $"The connection was aborted: {e.Message}", ConnectionInfo, _abortReason!);
+                }
+                else if (connectCancellation is not null && connectCancellation.Token.IsCancellationRequested)
+                {
+                    e = new SshConnectFailedException(ConnectFailedReason.Timeout, "The connect operation timed out.", ConnectionInfo, new TimeoutException());
                 }
                 else
                 {
-                    e = new ConnectFailedException(ConnectFailedReason.Timeout, "The connect operation timed out.", ConnectionInfo, new TimeoutException());
+                    e = new SshConnectFailedException(ConnectFailedReason.Unexpected, e.Message, ConnectionInfo, e);
                 }
             }
-            else if (e is ConnectFailedException)
+            else if (e is SshConnectFailedException)
             { }
+            else if (e is SocketException or IOException or ConnectionClosedException)
+            {
+                e = new SshConnectFailedException(ConnectFailedReason.NetworkFailed, e.Message, ConnectionInfo, e);
+            }
+            else if (e is ProtocolException or InvalidDataException)
+            {
+                e = new SshConnectFailedException(ConnectFailedReason.ProtocolError, e.Message, ConnectionInfo, e);
+            }
             else
             {
-                e = new ConnectFailedException(ConnectFailedReason.Unknown, $"An exception occurred: {e.Message}.", ConnectionInfo, e);
+                e = new SshConnectFailedException(ConnectFailedReason.Unexpected, e.Message, ConnectionInfo, e);
             }
 
             // ConnectAsync failed.
@@ -284,6 +308,10 @@ sealed partial class SshSession
 
             connectTcs.SetException(e);
             return;
+        }
+        finally
+        {
+            connectCancellation?.Dispose();
         }
 
         try
@@ -772,22 +800,7 @@ sealed partial class SshSession
 
     // Copies data between two streams until either side stops sending.
     private void HandleDisconnectMessage(ReadOnlyPacket packet)
-    {
-        /*
-            byte      SSH_MSG_DISCONNECT
-            uint32    reason code
-            string    description in ISO-10646 UTF-8 encoding [RFC3629]
-            string    language tag [RFC3066]
-         */
-        var reader = packet.GetReader();
-        reader.ReadMessageId(MessageId.SSH_MSG_DISCONNECT);
-        uint reason_code = reader.ReadUInt32();
-        string description = reader.ReadUtf8String();
-        reader.SkipString();
-        reader.ReadEnd();
-
-        throw new DisconnectException((DisconnectReason)reason_code, description);
-    }
+        => ThrowHelper.ThrowDisconnect(packet);
 
     // This method will just cut the connection.
     public void Dispose()
@@ -878,7 +891,7 @@ sealed partial class SshSession
         {
             return new SshConnectionClosedException(SshConnectionClosedException.ConnectionClosedByDispose, _abortReason);
         }
-        else if (_abortReason is DisconnectException)
+        else if (_abortReason is DisconnectException or ConnectionClosedException)
         {
             return new SshConnectionClosedException(SshConnectionClosedException.ConnectionClosedByPeer, _abortReason);
         }

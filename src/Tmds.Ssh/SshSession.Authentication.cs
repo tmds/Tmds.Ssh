@@ -36,6 +36,10 @@ sealed partial class SshSession
                 reply = await connection.ReceivePacketAsync(ct).ConfigureAwait(false);
             }
 
+            // The server may disconnect instead of accepting the ssh-userauth service request,
+            // for example when it is refusing connections (MaxStartups).
+            ThrowHelper.ThrowIfConnectionClosedOrDisconnected(ref reply);
+
             ParseServiceAccept(reply);
             reply.Dispose();
         }
@@ -186,9 +190,9 @@ sealed partial class SshSession
             }
         }
 
-        throw new ConnectFailedException(
-                    ConnectFailedReason.AuthenticationFailed,
-                    $"Authentication failed. {DescribeMethodListBehavior("failed", failedMethods)} {DescribeMethodListBehavior("were skipped", skippedMethods)} {DescribeMethodListBehavior("were rejected", rejectedMethods)}", ConnectionInfo);
+        throw new SshConnectFailedException(
+            ConnectFailedReason.AuthenticationFailed,
+            $"Authentication failed. {DescribeMethodListBehavior("failed", failedMethods)} {DescribeMethodListBehavior("were skipped", skippedMethods)} {DescribeMethodListBehavior("were rejected", rejectedMethods)}", ConnectionInfo);
 
         static string DescribeMethodListBehavior(string state, IEnumerable<Name>? methods)
             => methods is null ? $"No methods {state}."

@@ -90,9 +90,66 @@ static class ThrowHelper
     }
 
     [DoesNotReturn]
-    public static void ThrowProtocolUnexpectedPeerClose()
+    public static void ThrowConnectionClosedByPeer()
     {
-        throw new ProtocolException("Peer unexpectedly closed connection.");
+        throw new ConnectionClosedException("Peer unexpectedly closed connection.");
+    }
+
+    public static (DisconnectReason Reason, string Description) ParseDisconnect(ReadOnlyPacket packet)
+    {
+        /*
+            byte      SSH_MSG_DISCONNECT
+            uint32    reason code
+            string    description in ISO-10646 UTF-8 encoding [RFC3629]
+            string    language tag [RFC3066]
+         */
+        var reader = packet.GetReader();
+        reader.ReadMessageId(MessageId.SSH_MSG_DISCONNECT);
+        uint reason_code = reader.ReadUInt32();
+        string description = reader.ReadUtf8String();
+        reader.SkipString();
+        reader.ReadEnd();
+
+        return ((DisconnectReason)reason_code, description);
+    }
+
+    [DoesNotReturn]
+    public static void ThrowDisconnect(ReadOnlyPacket packet)
+    {
+        (DisconnectReason reason, string description) = ParseDisconnect(packet);
+        throw new DisconnectException(reason, description);
+    }
+
+    [DoesNotReturn]
+    public static void ThrowDisconnect(ref Packet packet)
+    {
+        (DisconnectReason reason, string description) = ParseDisconnect(packet);
+        packet.Dispose();
+        throw new DisconnectException(reason, description);
+    }
+
+    public static void ThrowIfConnectionClosedOrDisconnected(ReadOnlyPacket packet)
+    {
+        if (packet.IsEmpty)
+        {
+            ThrowConnectionClosedByPeer();
+        }
+        else if (packet.MessageId == MessageId.SSH_MSG_DISCONNECT)
+        {
+            ThrowDisconnect(packet);
+        }
+    }
+
+    public static void ThrowIfConnectionClosedOrDisconnected(ref Packet packet)
+    {
+        if (packet.IsEmpty)
+        {
+            ThrowConnectionClosedByPeer();
+        }
+        else if (packet.MessageId == MessageId.SSH_MSG_DISCONNECT)
+        {
+            ThrowDisconnect(ref packet);
+        }
     }
 
     [DoesNotReturn]

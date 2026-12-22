@@ -192,6 +192,12 @@ static partial class SshClientLogger
     public static partial void CanNotReadKnownHostKeys(this ILogger<SshClient> logger, string knownHostsFilePath, string message);
 
     [LoggerMessage(
+        EventId = 55,
+        Level = LogLevel.Warning,
+        Message = "Can not add known host key to '{KnownHostsFilePath}': \"{Message}\"")]
+    public static partial void CanNotUpdateKnownHostsFile(this ILogger<SshClient> logger, string knownHostsFilePath, string message);
+
+    [LoggerMessage(
         EventId = 15,
         Level = LogLevel.Information,
         Message = "Authenticating to '{HostName}' as '{UserName}'")]
@@ -436,6 +442,12 @@ static partial class SshClientLogger
         Level = LogLevel.Information,
         Message = "Auth using keyboard-interactive")]
     public static partial void KeyboardInteractiveAuth(this ILogger<SshClient> logger);
+
+    [LoggerMessage(
+        EventId = 55,
+        Level = LogLevel.Error,
+        Message = "SSH Agent operation failed")]
+    public static partial void SshAgentOperationFailed(this ILogger<SshClient> logger, Exception exception);
 
     struct PacketPayload // TODO: implement ISpanFormattable
     {

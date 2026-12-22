@@ -1041,23 +1041,17 @@ sealed class SshConfigParser
 
     private static IEnumerable<string> ReadConfigLines(string filePath)
     {
-        IEnumerable<string> lines;
         try
         {
             if (!File.Exists(filePath))
             {
-                yield break;
+                return Array.Empty<string>();
             }
-            lines = File.ReadLines(filePath);
+            return File.ReadAllLines(filePath);
         }
         catch (IOException)
         {
-            yield break;
-        }
-
-        foreach (string line in lines)
-        {
-            yield return line;
+            return Array.Empty<string>();
         }
     }
 

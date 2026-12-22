@@ -208,7 +208,7 @@ public class KerberosTests : IDisposable
                 };
                 using var client = new SshClient(settings);
 
-                var exc = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+                var exc = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
                 Assert.Equal(ConnectFailedReason.AuthenticationFailed, exc.Reason);
             },
             [ $"localhost:{_sshServer.ServerPort}", _sshServer.KnownHostsFilePath, _sshServer.TestKerberosCredential.UserName, _sshServer.TestKerberosCredential.Password ]
@@ -231,7 +231,7 @@ public class KerberosTests : IDisposable
                 };
                 using var client = new SshClient(settings);
 
-                var exc = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+                var exc = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
                 Assert.Equal(ConnectFailedReason.AuthenticationFailed, exc.Reason);
             },
             [ $"localhost:{_sshServer.ServerPort}", _sshServer.KnownHostsFilePath, _sshServer.TestKerberosCredential.UserName ]
@@ -254,7 +254,7 @@ public class KerberosTests : IDisposable
                 };
                 using var client = new SshClient(settings);
 
-                var exc = await Assert.ThrowsAnyAsync<ConnectFailedException>(() => client.ConnectAsync());
+                var exc = await Assert.ThrowsAnyAsync<SshConnectFailedException>(() => client.ConnectAsync());
                 Assert.Equal(ConnectFailedReason.AuthenticationFailed, exc.Reason);
             },
             [ $"localhost:{_sshServer.ServerPort}", _sshServer.KnownHostsFilePath, _sshServer.TestKerberosCredential.UserName ]

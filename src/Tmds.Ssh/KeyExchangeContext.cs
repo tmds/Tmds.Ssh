@@ -22,7 +22,7 @@ sealed class KeyExchangeContext
         var packet = await _connection.ReceivePacketAsync(ct).ConfigureAwait(false);
         if (packet.IsEmpty)
         {
-            ThrowHelper.ThrowProtocolUnexpectedPeerClose();
+            ThrowHelper.ThrowConnectionClosedByPeer();
         }
         return packet;
     }
@@ -54,12 +54,15 @@ sealed class KeyExchangeContext
 
     private bool CheckPacketForReturn(MessageId expected, Packet packet)
     {
+        ThrowHelper.ThrowIfConnectionClosedOrDisconnected(ref packet);
+
         MessageId messageId = packet.MessageId!.Value;
         if (messageId == expected)
         {
             return true;
         }
-        else if (IsInitialKex)
+
+        if (IsInitialKex)
         {
             // During the initial kex, only permit the strictly required kex packets.
             packet.Dispose();

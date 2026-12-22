@@ -131,7 +131,7 @@ static class KnownHostsFile
         IEnumerable<string> lines;
         try
         {
-            lines = File.ReadLines(filename);
+            lines = File.ReadAllLines(filename);
             logger.LoadingKnownHostKeys(filename);
         }
         // If the file is not accessible the method throws UnauthorizedAccessException.

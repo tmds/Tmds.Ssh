@@ -89,10 +89,24 @@ sealed class UserAuthContext
             var packet = await _connection.ReceivePacketAsync(ct, maxLength);
             if (packet.IsEmpty)
             {
-                ThrowHelper.ThrowProtocolUnexpectedPeerClose();
+                ThrowHelper.ThrowConnectionClosedByPeer();
             }
 
             MessageId messageId = packet.MessageId!.Value;
+
+            // The server may disconnect at any time, for example when the maximum number
+            // of authentication attempts (MaxAuthTries) is exceeded. The authentication failed;
+            // the inner DisconnectException preserves the reason code and description.
+            if (messageId == MessageId.SSH_MSG_DISCONNECT)
+            {
+                (DisconnectReason reason, string description) = ThrowHelper.ParseDisconnect(packet);
+                packet.Dispose();
+                throw new SshConnectFailedException(
+                    ConnectFailedReason.AuthenticationFailed,
+                    $"Server closed the connection: {reason} - {description}.",
+                    _connectionInfo,
+                    new DisconnectException(reason, description));
+            }
 
             // https://datatracker.ietf.org/doc/html/rfc8308#section-2.4
             // The server may send SSH_MSG_EXT_INFO preceeding SSH_MSG_USERAUTH_SUCCESS.
@@ -124,7 +138,15 @@ sealed class UserAuthContext
 
                     if (bannerHandler is not null)
                     {
-                        bannerHandler(ParseBanner(packet, _connectionInfo, _logger));
+                        BannerMessageContext bannerContext = ParseBanner(packet, _connectionInfo, _logger);
+                        try
+                        {
+                            bannerHandler(bannerContext);
+                        }
+                        catch (Exception e) when (e is not OperationCanceledException)
+                        {
+                            throw SshConnectFailedException.FromUserCallback("banner handler", e, _connectionInfo);
+                        }
                     }
                 }
                 finally

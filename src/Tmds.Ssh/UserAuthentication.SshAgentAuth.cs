@@ -23,19 +23,32 @@ partial class UserAuthentication
             {
                 await sshAgent.ConnectAsync(address, ct).ConfigureAwait(false);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.CannotConnectToSshAgent(ex);
 
-                return AuthResult.None;
+                return AuthResult.Skipped;
             }
 
-            if (!await sshAgent.TryBindSessionAsync(connectionInfo, isForwarding: false, ct).ConfigureAwait(false))
+            List<SshAgent.Identity> keys;
+            try
             {
-                logger.SshAgentSessionBindFailed();
+                if (!await sshAgent.TryBindSessionAsync(connectionInfo, isForwarding: false, ct).ConfigureAwait(false))
+                {
+                    logger.SshAgentSessionBindFailed();
+                }
+
+                keys = await sshAgent.RequestIdentitiesAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The agent is misbehaving: this credential produced no material,
+                // so the next credential gets its chance.
+                logger.SshAgentOperationFailed(ex);
+
+                return AuthResult.Skipped;
             }
 
-            List<SshAgent.Identity> keys = await sshAgent.RequestIdentitiesAsync(ct).ConfigureAwait(false);
             if (keys.Count == 0)
             {
                 return AuthResult.None;

@@ -51,7 +51,14 @@ sealed class HostKeyAuthentication : IHostKeyAuthentication
             if (_hostAuthentication is not null)
             {
                 var ctx = new HostAuthenticationContext(result, connectionInfo, _isRekey, _connectCancellation);
-                isTrusted = await _hostAuthentication(ctx, ct);
+                try
+                {
+                    isTrusted = await _hostAuthentication(ctx, ct);
+                }
+                catch (Exception e) when (_isRekey is false && e is not OperationCanceledException)
+                {
+                    throw SshConnectFailedException.FromUserCallback("host key authentication callback", e, connectionInfo);
+                }
                 _connectCancellation?.ResumeTimeout();
                 if (isTrusted)
                 {
@@ -63,8 +70,17 @@ sealed class HostKeyAuthentication : IHostKeyAuthentication
                         if (!string.IsNullOrEmpty(_updateKnownHostsFile))
                         {
                             PublicKey publicKey = serverKey.Key;
-                            KnownHostsFile.AddKnownHost(_updateKnownHostsFile, connectionInfo.HostName, connectionInfo.Port, publicKey, _hashKnownHosts);
-                            _logger.ServerKeyAddKnownHost(connectionInfo.HostName, publicKey.Type, publicKey.SHA256FingerPrint, _updateKnownHostsFile);
+                            try
+                            {
+                                KnownHostsFile.AddKnownHost(_updateKnownHostsFile, connectionInfo.HostName, connectionInfo.Port, publicKey, _hashKnownHosts);
+                                _logger.ServerKeyAddKnownHost(connectionInfo.HostName, publicKey.Type, publicKey.SHA256FingerPrint, _updateKnownHostsFile);
+                            }
+                            catch (Exception ex)
+                            {
+                                // Persisting the key is best-effort: the server key is already
+                                // trusted, so a failure to write it must not fail the connection.
+                                _logger.CanNotUpdateKnownHostsFile(_updateKnownHostsFile, ex.Message);
+                            }
                         }
                     }
 
@@ -78,6 +94,6 @@ sealed class HostKeyAuthentication : IHostKeyAuthentication
         PublicKey? issuerKey = certInfo?.IssuerKey;
         string signedByCA = issuerKey is null ? "" : $" (signed by CA {issuerKey.Type} SHA256:{issuerKey.SHA256FingerPrint} with id '{certInfo!.Identifier}' and serial '{certInfo.SerialNumber}')";
         string message = $"The key {serverKey.Key.Type} SHA256:{serverKey.Key.SHA256FingerPrint}{signedByCA} is not trusted.";
-        throw new ConnectFailedException(ConnectFailedReason.UntrustedPeer, message, connectionInfo);
+        throw new SshConnectFailedException(ConnectFailedReason.UntrustedPeer, message, connectionInfo);
     }
 }

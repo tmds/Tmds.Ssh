@@ -62,6 +62,6 @@ public class MultiMethodAuthenticationTests
         };
         using var client = new SshClient(settings);
 
-        await Assert.ThrowsAsync<ConnectFailedException>(() => client.ConnectAsync());
+        await Assert.ThrowsAsync<SshConnectFailedException>(() => client.ConnectAsync());
     }
 }

@@ -26,12 +26,12 @@ sealed partial class SshSession
 
         if (encC2S.IsEmpty || encS2C.IsEmpty)
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "No common encryption algorithm.", ConnectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "No common encryption algorithm.", ConnectionInfo);
         }
 
         if (comC2S.IsEmpty || comS2C.IsEmpty)
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "No common compression algorithm.", ConnectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "No common compression algorithm.", ConnectionInfo);
         }
 
         var encC2SAlg = PacketEncryptionAlgorithm.Find(encC2S);
@@ -42,7 +42,7 @@ sealed partial class SshSession
         if ((!encC2SAlg.IsAuthenticated && macC2S.IsEmpty) ||
             (!encS2CAlg.IsAuthenticated && macS2C.IsEmpty))
         {
-            throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "No common integrity algorithm.", ConnectionInfo);
+            throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "No common integrity algorithm.", ConnectionInfo);
         }
 
         HMacAlgorithm? hmacC2SAlg = encC2SAlg.IsAuthenticated ? null : HMacAlgorithm.Find(macC2S);
@@ -136,7 +136,7 @@ sealed partial class SshSession
             // connection fails, and both sides MUST disconnect.
             if (keyExchangeOutput == null)
             {
-                throw new ConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Key exchange failed.", ConnectionInfo);
+                throw new SshConnectFailedException(ConnectFailedReason.KeyExchangeFailed, "Key exchange failed.", ConnectionInfo);
             }
         }
         finally
