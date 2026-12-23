@@ -9,7 +9,6 @@ namespace Tmds.Ssh.Tests;
 [Collection(nameof(SshServerCollection))]
 public class LocalForwardTests
 {
-    const int SocatStartDelay = 100;
     private readonly SshServer _sshServer;
 
     public LocalForwardTests(SshServer sshServer)
@@ -25,7 +24,7 @@ public class LocalForwardTests
         // start a an echo server using socat.
         const int socatPort = 1234;
         using var soCatProcess = await client.ExecuteAsync($"socat -v tcp-l:{socatPort},fork exec:'/bin/cat'");
-        await Task.Delay(SocatStartDelay); // wait a little for socat to start.
+        await client.WaitForTcpListenerAsync("localhost", socatPort);
 
         using var directForward = await client.StartForwardAsync(new IPEndPoint(IPAddress.Loopback, 0), new RemoteHostEndPoint("localhost", socatPort));
         await AssertForwards(directForward);
@@ -41,9 +40,9 @@ public class LocalForwardTests
         // start a an echo server using socat.
         const int socatPort = 1234;
         using var soCatProcess = await client.ExecuteAsync($"socat -v tcp-l:{socatPort},fork exec:'/bin/cat'");
-        await Task.Delay(SocatStartDelay); // wait a little for socat to start.
 
         using var socksForward = await client.StartSocksForwardAsync(new IPEndPoint(IPAddress.Loopback, 0));
+        await client.WaitForTcpListenerAsync("localhost", socatPort);
         await AssertForwards(socksForward, useIP ? IPAddress.Loopback : null, useIP ? null : "localhost", socatPort);
     }
 
@@ -55,7 +54,7 @@ public class LocalForwardTests
         // start a an echo server using socat.
         const string socketPath = "/tmp/mysocket";
         using var soCatProcess = await client.ExecuteAsync($"socat -v unix-l:{socketPath},fork exec:'/bin/cat'");
-        await Task.Delay(SocatStartDelay); // wait a little for socat to start.
+        await client.WaitForUnixListenerAsync(socketPath);
 
         using var directForward = await client.StartForwardAsync(new IPEndPoint(IPAddress.Loopback, 0), new RemoteUnixEndPoint(socketPath));
         await AssertForwards(directForward);
@@ -69,7 +68,7 @@ public class LocalForwardTests
         // start a an echo server using socat.
         const int socatPort = 1234;
         using var soCatProcess = await client.ExecuteAsync($"socat -v tcp-l:{socatPort},fork exec:'/bin/cat'");
-        await Task.Delay(SocatStartDelay); // wait a little for socat to start.
+        await client.WaitForTcpListenerAsync("localhost", socatPort);
 
         var ep = new UnixDomainSocketEndPoint(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
         using var directForward = await client.StartForwardAsync(ep, new RemoteHostEndPoint("localhost", socatPort));

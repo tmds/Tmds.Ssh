@@ -7,8 +7,6 @@ namespace Tmds.Ssh.Tests;
 [Collection(nameof(SshServerCollection))]
 public class SshDataStreamTests
 {
-    const int SocatStartDelay = 100;
-
     private readonly SshServer _sshServer;
 
     public SshDataStreamTests(SshServer sshServer)
@@ -24,7 +22,7 @@ public class SshDataStreamTests
         // start a an echo server using socat.
         const int socatPort = 1234;
         using var soCatProcess = await client.ExecuteAsync($"socat -v tcp-l:{socatPort},fork exec:'/bin/cat'");
-        await Task.Delay(SocatStartDelay); // wait a little for socat to start.
+        await client.WaitForTcpListenerAsync("localhost", socatPort);
 
         using var connection = await client.OpenTcpConnectionAsync("localhost", socatPort);
 
@@ -54,7 +52,7 @@ public class SshDataStreamTests
         // start a an echo server using socat.
         const string socketPath = "/tmp/mysocket";
         using var soCatProcess = await client.ExecuteAsync($"socat -v unix-l:{socketPath},fork exec:'/bin/cat'");
-        await Task.Delay(SocatStartDelay); // wait a little for socat to start.
+        await client.WaitForUnixListenerAsync(socketPath);
 
         using var connection = await client.OpenUnixConnectionAsync(socketPath);
 
