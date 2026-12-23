@@ -23,9 +23,10 @@ public struct BannerMessageContext
     /// Gets the banner message.
     /// </summary>
     /// <remarks>
-    /// The message may be empty and may span multiple lines. Control characters other than tab,
-    /// carriage return, and newline are replaced by escape sequences, so the message is safe to
-    /// write to a terminal.
+    /// The message may be empty and may span multiple lines. Control characters other than tab
+    /// and newline are replaced by escape sequences, so the message is safe to write to a terminal.
+    /// The message contains no carriage return: carriage returns are removed, which normalizes
+    /// <c>\r\n</c> line endings to <c>\n</c>.
     /// </remarks>
     public string Message { get; }
 

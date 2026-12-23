@@ -50,7 +50,7 @@ public struct KeyboardInteractiveContext
     /// Gets the title of the prompt round.
     /// </summary>
     /// <remarks>
-    /// The title is server-controlled text, often empty. Control characters are escaped.
+    /// The title is server-controlled text, often empty. Control characters are escaped; carriage returns are removed.
     /// </remarks>
     public string Title { get; }
 
@@ -58,7 +58,7 @@ public struct KeyboardInteractiveContext
     /// Gets the instruction of the prompt round.
     /// </summary>
     /// <remarks>
-    /// The instruction is server-controlled text that may explain the prompts, often empty. Control characters are escaped.
+    /// The instruction is server-controlled text that may explain the prompts, often empty. Control characters are escaped; carriage returns are removed.
     /// </remarks>
     public string Instruction { get; }
 
@@ -127,7 +127,7 @@ public struct KeyboardInteractiveContext
     public readonly struct PromptItem
     {
         /// <summary>
-        /// Gets the prompt text. Server-controlled, control characters are escaped.
+        /// Gets the prompt text. Server-controlled, control characters are escaped; carriage returns are removed.
         /// </summary>
         public string Text { get; init; }
 
