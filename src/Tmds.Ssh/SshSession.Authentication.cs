@@ -192,11 +192,14 @@ sealed partial class SshSession
 
         throw new SshConnectFailedException(
             ConnectFailedReason.AuthenticationFailed,
-            $"Authentication failed. {DescribeMethodListBehavior("failed", failedMethods)} {DescribeMethodListBehavior("were skipped", skippedMethods)} {DescribeMethodListBehavior("were rejected", rejectedMethods)}", ConnectionInfo);
+            $"Authentication failed."
+                + DescribeMethodListBehavior("failed", failedMethods)
+                + DescribeMethodListBehavior("were skipped", skippedMethods)
+                + DescribeMethodListBehavior("were rejected by the server", rejectedMethods),
+            ConnectionInfo);
 
         static string DescribeMethodListBehavior(string state, IEnumerable<Name>? methods)
-            => methods is null ? $"No methods {state}."
-                              : $"These methods {state}: {string.Join(", ", methods)}.";
+            => methods is null ? "" : $" These methods {state}: {string.Join(", ", methods)}.";
     }
 
     // https://datatracker.ietf.org/doc/html/rfc8308

@@ -209,6 +209,26 @@ foreach (string host in hosts.Order(StringComparer.OrdinalIgnoreCase))
 
 There is also an overload that accepts the list of config files to check.
 
+### Handling connect failures
+
+When the connection cannot be established, <xref:Tmds.Ssh.SshClient.ConnectAsync(System.Threading.CancellationToken)> throws an <xref:Tmds.Ssh.SshConnectFailedException>. Its <xref:Tmds.Ssh.SshConnectFailedException.Reason> property reports the <xref:Tmds.Ssh.ConnectFailedReason>:
+
+```csharp
+using var sshClient = new SshClient("user@example.com");
+try
+{
+    await sshClient.ConnectAsync();
+}
+catch (SshConnectFailedException ex)
+{
+    Console.WriteLine($"Could not connect to server. {ex.Message}");
+}
+```
+
+Some reasons describe a (potentially transient) failure that may no longer occur when the connect operation is retried without making any changes, for example <xref:Tmds.Ssh.ConnectFailedReason.Timeout> and <xref:Tmds.Ssh.ConnectFailedReason.NetworkFailed>. Others, such as <xref:Tmds.Ssh.ConnectFailedReason.UntrustedPeer>, <xref:Tmds.Ssh.ConnectFailedReason.AuthenticationFailed>, and <xref:Tmds.Ssh.ConnectFailedReason.KeyExchangeFailed>, keep occurring until their cause is addressed. The documentation of each <xref:Tmds.Ssh.ConnectFailedReason> value describes whether retrying may succeed, or whether the cause must be addressed first, for example by updating the settings of the client or the server.
+
+The exception message includes the details needed to act on the failure, for example the algorithms the server offered when no common algorithm could be negotiated. The inner exception may provide more details about the failure.
+
 ### Creating an SftpClient
 
 The connection to the SSH server is always made by the `SshClient`. If your application has an `SshClient` instance, you can open an SFTP session by calling the <xref:Tmds.Ssh.SshClient.OpenSftpClientAsync(System.Threading.CancellationToken)>.

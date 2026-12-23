@@ -93,7 +93,11 @@ sealed class HostKeyAuthentication : IHostKeyAuthentication
         HostCertificateInfo? certInfo = serverKey.CertificateInfo;
         PublicKey? issuerKey = certInfo?.IssuerKey;
         string signedByCA = issuerKey is null ? "" : $" (signed by CA {issuerKey.Type} SHA256:{issuerKey.SHA256FingerPrint} with id '{certInfo!.Identifier}' and serial '{certInfo.SerialNumber}')";
-        string message = $"The key {serverKey.Key.Type} SHA256:{serverKey.Key.SHA256FingerPrint}{signedByCA} is not trusted.";
+        bool isRevoked = result == KnownHostResult.Revoked;
+        string keyDescription = $"The host key of '{connectionInfo.HostName}:{connectionInfo.Port}' ({serverKey.Key.Type} SHA256:{serverKey.Key.SHA256FingerPrint}{signedByCA})";
+        string message = isRevoked
+            ? $"{keyDescription} is revoked."
+            : $"{keyDescription} is not trusted. Trust the key, for example by adding it to the known hosts, to connect to this server.";
         throw new SshConnectFailedException(ConnectFailedReason.UntrustedPeer, message, connectionInfo);
     }
 }

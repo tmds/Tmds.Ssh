@@ -92,7 +92,7 @@ static class ThrowHelper
     [DoesNotReturn]
     public static void ThrowConnectionClosedByPeer()
     {
-        throw new ConnectionClosedException("Peer unexpectedly closed connection.");
+        throw new ConnectionClosedException("The remote side unexpectedly closed the connection.");
     }
 
     public static (DisconnectReason Reason, string Description) ParseDisconnect(ReadOnlyPacket packet)

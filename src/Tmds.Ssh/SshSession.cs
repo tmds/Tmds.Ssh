@@ -256,6 +256,10 @@ sealed partial class SshSession
         }
         catch (Exception e)
         {
+            // The connection is only set when the network connection was established;
+            // this distinguishes a failure to connect from a connection that was lost
+            // while establishing the SSH connection.
+            bool connectionEstablished = connection is not null;
             connection?.Dispose();
 
             // In case the operation was canceled, change the exception based on the
@@ -273,22 +277,31 @@ sealed partial class SshSession
                 }
                 else if (_abortCts.IsCancellationRequested)
                 {
-                    e = new SshConnectFailedException(ConnectFailedReason.ConnectionAborted, $"The connection was aborted: {e.Message}", ConnectionInfo, _abortReason!);
+                    // The abort reason carries the cause; the OperationCanceledException only says 'The operation was canceled'.
+                    // In production, the only abort source during connect is disposing the SshClient.
+                    string description = _abortReason is ObjectDisposedException
+                        ? "The connect operation was aborted because the SshClient was disposed."
+                        : $"The connect operation was aborted: {_abortReason!.Message}";
+                    e = new SshConnectFailedException(ConnectFailedReason.ConnectionAborted, description, ConnectionInfo, _abortReason!);
                 }
                 else if (connectCancellation is not null && connectCancellation.Token.IsCancellationRequested)
                 {
-                    e = new SshConnectFailedException(ConnectFailedReason.Timeout, "The connect operation timed out.", ConnectionInfo, new TimeoutException());
+                    TimeSpan timeout = _settings?.ConnectTimeout ?? connectTimeout;
+                    e = new SshConnectFailedException(ConnectFailedReason.Timeout, $"The connect operation timed out after {timeout}.", ConnectionInfo, new TimeoutException());
                 }
                 else
                 {
-                    e = new SshConnectFailedException(ConnectFailedReason.Unexpected, e.Message, ConnectionInfo, e);
+                    e = new SshConnectFailedException(ConnectFailedReason.Unexpected, $"An unexpected error occurred: {e.Message}", ConnectionInfo, e);
                 }
             }
             else if (e is SshConnectFailedException)
             { }
             else if (e is SocketException or IOException or ConnectionClosedException)
             {
-                e = new SshConnectFailedException(ConnectFailedReason.NetworkFailed, e.Message, ConnectionInfo, e);
+                string description = connectionEstablished
+                    ? $"The connection to '{ConnectionInfo.HostName}:{ConnectionInfo.Port}' was lost: {e.Message}"
+                    : $"The connection to '{ConnectionInfo.HostName}:{ConnectionInfo.Port}' could not be established: {e.Message}";
+                e = new SshConnectFailedException(ConnectFailedReason.NetworkFailed, description, ConnectionInfo, e);
             }
             else if (e is ProtocolException or InvalidDataException)
             {
@@ -296,7 +309,7 @@ sealed partial class SshSession
             }
             else
             {
-                e = new SshConnectFailedException(ConnectFailedReason.Unexpected, e.Message, ConnectionInfo, e);
+                e = new SshConnectFailedException(ConnectFailedReason.Unexpected, $"An unexpected error occurred: {e.Message}", ConnectionInfo, e);
             }
 
             // ConnectAsync failed.

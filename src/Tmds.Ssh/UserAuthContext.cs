@@ -103,7 +103,7 @@ sealed class UserAuthContext
                 packet.Dispose();
                 throw new SshConnectFailedException(
                     ConnectFailedReason.AuthenticationFailed,
-                    $"Server closed the connection: {reason} - {description}.",
+                    $"The server closed the connection during authentication: {reason} - {description}.",
                     _connectionInfo,
                     new DisconnectException(reason, description));
             }
