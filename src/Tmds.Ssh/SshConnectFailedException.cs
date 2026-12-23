@@ -6,6 +6,17 @@ namespace Tmds.Ssh;
 /// <summary>
 /// Exception thrown when the connection could not be established.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The <see cref="Reason"/> property describes why the connection could not be established.
+/// Its documentation explains whether retrying the connect operation may succeed, or whether
+/// the cause must be addressed first, for example by updating the settings.
+/// </para>
+/// <para>
+/// The <see cref="System.Exception.InnerException" /> property may contain more details
+/// about the failure.
+/// </para>
+/// </remarks>
 public class SshConnectFailedException : SshConnectionException
 {
     /// <summary>
