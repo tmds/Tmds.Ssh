@@ -288,8 +288,10 @@ sealed class UserAuthContext
     {
         // Escape the control characters that can drive terminal escape sequences when the banner
         // is written to a console: the C0 range (U+0000-U+001F), DEL (U+007F) and the C1 range
-        // (U+0080-U+009F). Tab, newline and carriage return are preserved.
-        if (c is '\t' or '\n' or '\r')
+        // (U+0080-U+009F). Tab and newline are preserved. Carriage return is included so
+        // EscapeControlCharacters can remove it: the returned string contains no carriage return
+        // that could move the cursor to the start of the current line.
+        if (c is '\t' or '\n')
         {
             return false;
         }
@@ -297,7 +299,8 @@ sealed class UserAuthContext
         return c <= '\u001F' || (c >= '\u007F' && c <= '\u009F');
     }
 
-    // Escapes like Microsoft.Extensions.Logging.Console ConsoleControlCharacterSanitizer.
+    // Escapes like Microsoft.Extensions.Logging.Console ConsoleControlCharacterSanitizer, except
+    // that carriage returns are removed, which normalizes "\r\n" line endings to "\n".
     internal static string EscapeControlCharacters(string message)
     {
         ReadOnlySpan<char> remaining = message;
@@ -313,9 +316,17 @@ sealed class UserAuthContext
 
         while (true)
         {
-            // remaining[0] is always a character that must be escaped.
-            AppendEscaped(ref escaped, remaining[0]);
+            // remaining[0] is always a character that is skipped or escaped.
+            char c = remaining[0];
             remaining = remaining.Slice(1);
+
+            // Skip '\r' so the returned string contains no carriage return that could
+            // move the cursor to the start of the current line. This also normalizes
+            // "\r\n" line endings to "\n".
+            if (c != '\r')
+            {
+                AppendEscaped(ref escaped, c);
+            }
 
             int next = remaining.IndexOfAny(BannerCharsToEscape);
             if (next < 0)

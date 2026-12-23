@@ -39,7 +39,7 @@ public class BannerTests
     [InlineData("", "")]
     [InlineData("Welcome.", "")]
     [InlineData("Welcome.", "en-US")]
-    [InlineData("line one\r\nline two\r\n", "")]
+    [InlineData("line one\nline two\n", "")]
     [InlineData("ünïcödé ✔", "nl-BE")]
     public void ParseBanner_ReadsMessage(string message, string languageTag)
     {
@@ -77,7 +77,12 @@ public class BannerTests
 
     [Theory]
     [InlineData("", "")]
-    [InlineData("line one\r\n\tline two", "line one\r\n\tline two")]
+    [InlineData("line one\r\n\tline two", "line one\n\tline two")]          // CRLF -> LF
+    [InlineData("line one\r\nline two\r\n", "line one\nline two\n")]         // CRLF -> LF
+    [InlineData("Password: \rRetry: ", "Password: Retry: ")]                 // lone \r dropped
+    [InlineData("ends with\r", "ends with")]                                 // trailing \r dropped
+    [InlineData("\r\r\n", "\n")]                                             // both \r dropped
+    [InlineData("\n\r", "\n")]                                               // \r after \n dropped
     [InlineData("\0", "\\u0000")]
     [InlineData("\a", "\\u0007")]
     [InlineData("\u001b[2J", "\\u001B[2J")]
