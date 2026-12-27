@@ -51,23 +51,4 @@ sealed class HMac : IHMac
         Span<byte> expected = _hash.AsSpan().Slice(0, HashSize);
         return CryptographicOperations.FixedTimeEquals(expected, hash);
     }
-
-    internal sealed class HMacNone : IHMac
-    {
-        public int HashSize => 0;
-
-        public void Dispose()
-        { }
-
-        public void AppendData(ReadOnlySpan<byte> data)
-        { }
-
-        public void AppendHashToSequenceAndReset(Sequence output)
-        { }
-
-        public bool CheckHashAndReset(ReadOnlySpan<byte> hash)
-        {
-            return hash.Length == 0;
-        }
-    }
 }

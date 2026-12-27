@@ -35,7 +35,7 @@ ref partial struct SequenceWriter
         _unused = default;
     }
 
-    private Span<byte> AllocGetSpan(int minimumLength)
+    internal Span<byte> AllocGetSpan(int minimumLength)
     {
         if (_unused.Length <= minimumLength)
         {
@@ -50,7 +50,7 @@ ref partial struct SequenceWriter
         _unused = Sequence.AllocGetSpan(minimumLength);
     }
 
-    private void AppendAlloced(int length)
+    internal void AppendAlloced(int length)
     {
         _unused = _unused.Slice(length);
         Sequence.AppendAlloced(length);

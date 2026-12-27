@@ -12,7 +12,7 @@ sealed partial class SshSession
         // Protocol Version Exchange: https://tools.ietf.org/html/rfc4253#section-4.2.
 
         // The maximum length of the string is 255 characters, including the Carriage Return and Line Feed.
-        const int MaxLineLength = 255 - 2;
+        const int MaxLineLength = 255;
         // The server MAY send other lines of data before sending the version string.
         const int MaxLineReads = 20;
 
