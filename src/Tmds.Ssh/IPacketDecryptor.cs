@@ -5,5 +5,5 @@ namespace Tmds.Ssh;
 
 interface IPacketDecryptor : IDisposable
 {
-    bool TryDecrypt(Sequence receiveBuffer, uint sequenceNumber, int maxLength, out Packet packet);
+    bool TryDecrypt(ReadOnlySpan<byte> buffer, uint sequenceNumber, int maxLength, out int bytesConsumed, out Packet packet);
 }

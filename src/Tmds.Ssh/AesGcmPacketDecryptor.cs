@@ -1,7 +1,6 @@
 // This file is part of Tmds.Ssh which is released under MIT.
 // See file LICENSE for full license details.
 
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
@@ -29,19 +28,20 @@ sealed class AesGcmPacketDecryptor : IPacketDecryptor
         _aesGcm.Dispose();
     }
 
-    public bool TryDecrypt(Sequence receiveBuffer, uint sequenceNumber, int maxLength, out Packet packet)
+    public bool TryDecrypt(ReadOnlySpan<byte> buffer, uint sequenceNumber, int maxLength, out int bytesConsumed, out Packet packet)
     {
         packet = new Packet(null);
+        bytesConsumed = 0;
 
         // Wait for the unencrypted length.
-        if (receiveBuffer.Length < 4)
+        if (buffer.Length < 4)
         {
             return false;
         }
 
         // Verify the packet length isn't too long and
         // the ciphertext is a multiple of the cipher block size.
-        uint packet_length = new SequenceReader(receiveBuffer).ReadUInt32();
+        uint packet_length = BinaryPrimitives.ReadUInt32BigEndian(buffer);
         if (packet_length > maxLength || (packet_length % AesBlockSize) != 0)
         {
             ThrowHelper.ThrowProtocolPacketTooLong();
@@ -51,43 +51,25 @@ sealed class AesGcmPacketDecryptor : IPacketDecryptor
         // Wait for the full encrypted packet.
         int tagLength = _tagLength;
         int total_length = packetLength + tagLength + 4;
-        if (receiveBuffer.Length < total_length)
+        if (buffer.Length < total_length)
         {
             return false;
         }
 
-        ReadOnlySpan<byte> nonce = _iv;
-        ReadOnlySequence<byte> receiveBufferROSequence = receiveBuffer.AsReadOnlySequence().Slice(0, total_length);
+        ReadOnlySpan<byte> received = buffer.Slice(0, total_length);
 
+        // Decrypt into the decoded sequence.
         int decodedLength = total_length - tagLength;
         Sequence decoded = _sequencePool.RentSequence();
         Span<byte> dst = decoded.AllocGetSpan(decodedLength);
-        Span<byte> associatedData = dst.Slice(0, 4);
+        received.Slice(0, 4).CopyTo(dst); // packet length, also used as associated data
         Span<byte> plaintext = dst.Slice(4, packetLength);
-
-        ReadOnlySpan<byte> ciphertext;
-        Span<byte> tag = stackalloc byte[_tagLength];
-        if (receiveBufferROSequence.IsSingleSegment)
-        {
-            ReadOnlySpan<byte> received = receiveBufferROSequence.FirstSpan;
-            received.Slice(0, 4).CopyTo(associatedData);
-            ciphertext = received.Slice(4, packetLength);
-            received.Slice(4 + packetLength, tagLength).CopyTo(tag);
-        }
-        else
-        {
-            receiveBufferROSequence.Slice(0, 4).CopyTo(associatedData);
-            // Use the plaintext Span to pass the ciphertext.
-            receiveBufferROSequence.Slice(4, packetLength).CopyTo(plaintext);
-            ciphertext = plaintext;
-            receiveBufferROSequence.Slice(4 + packetLength, tagLength).CopyTo(tag);
-        }
-        _aesGcm.Decrypt(nonce, ciphertext, tag, plaintext, associatedData); // decrypted text
+        _aesGcm.Decrypt(nonce: _iv, received.Slice(4, packetLength), received.Slice(4 + packetLength, tagLength), plaintext, received.Slice(0, 4));
         decoded.AppendAlloced(decodedLength);
-        receiveBuffer.Remove(total_length);
 
         IncrementIV();
 
+        bytesConsumed = total_length;
         packet = new Packet(decoded);
         return true;
     }

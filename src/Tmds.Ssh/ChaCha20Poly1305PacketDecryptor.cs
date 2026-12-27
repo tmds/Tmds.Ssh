@@ -1,7 +1,6 @@
 // This file is part of Tmds.Ssh which is released under MIT.
 // See file LICENSE for full license details.
 
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
@@ -21,17 +20,17 @@ sealed class ChaCha20Poly1305PacketDecryptor : ChaCha20Poly1305PacketEncDecBase,
     public void Dispose()
     { }
 
-    public bool TryDecrypt(Sequence receiveBuffer, uint sequenceNumber, int maxLength, out Packet packet)
+    public bool TryDecrypt(ReadOnlySpan<byte> buffer, uint sequenceNumber, int maxLength, out int bytesConsumed, out Packet packet)
     {
         packet = new Packet(null);
+        bytesConsumed = 0;
 
         // Wait for the length.
-        if (receiveBuffer.Length < LengthSize)
+        if (buffer.Length < LengthSize)
         {
             return false;
         }
 
-        // Decrypt length.
         int packetLength = _currentPacketLength;
         Span<byte> length_unencrypted = stackalloc byte[LengthSize];
         if (packetLength == -1)
@@ -39,7 +38,7 @@ sealed class ChaCha20Poly1305PacketDecryptor : ChaCha20Poly1305PacketEncDecBase,
             ConfigureCiphers(sequenceNumber);
 
             Span<byte> length_encrypted = stackalloc byte[LengthSize];
-            receiveBuffer.CopyTo(length_encrypted, LengthSize);
+            buffer.Slice(0, LengthSize).CopyTo(length_encrypted);
 
             LengthCipher.ProcessBytes(length_encrypted, length_unencrypted);
 
@@ -59,27 +58,15 @@ sealed class ChaCha20Poly1305PacketDecryptor : ChaCha20Poly1305PacketEncDecBase,
 
         // Wait for the full encrypted packet.
         int total_length = LengthSize + packetLength + TagSize;
-        if (receiveBuffer.Length < total_length)
+        if (buffer.Length < total_length)
         {
             return false;
         }
 
         // Check the mac.
-        ReadOnlySequence<byte> receiveBufferROSequence = receiveBuffer.AsReadOnlySequence();
-        ReadOnlySequence<byte> hashed = receiveBufferROSequence.Slice(0, LengthSize + packetLength);
+        Mac.BlockUpdate(buffer.Slice(0, LengthSize + packetLength));
         Span<byte> packetTag = stackalloc byte[TagSize];
-        receiveBufferROSequence.Slice(LengthSize + packetLength, TagSize).CopyTo(packetTag);
-        if (hashed.IsSingleSegment)
-        {
-            Mac.BlockUpdate(hashed.FirstSpan);
-        }
-        else
-        {
-            foreach (var memory in hashed)
-            {
-                Mac.BlockUpdate(memory.Span);
-            }
-        }
+        buffer.Slice(LengthSize + packetLength, TagSize).CopyTo(packetTag);
         Span<byte> tag = stackalloc byte[TagSize];
         Mac.DoFinal(tag);
         if (!CryptographicOperations.FixedTimeEquals(packetTag, tag))
@@ -87,33 +74,27 @@ sealed class ChaCha20Poly1305PacketDecryptor : ChaCha20Poly1305PacketEncDecBase,
             throw new CryptographicException();
         }
 
-        int decodedLength = total_length - TagSize;
+        // Decrypt into the decoded sequence in segments of PreferredBufferSize bytes.
+        // The length field is written first, so 'Packet' can read the packet header from the first span.
         Sequence decoded = _sequencePool.RentSequence();
-        Span<byte> dst = decoded.AllocGetSpan(decodedLength);
+        var writer = new SequenceWriter(decoded);
 
         // Decrypt length.
-        length_unencrypted.CopyTo(dst);
+        writer.Write(length_unencrypted);
 
         // Decrypt payload.
-        Span<byte> plaintext = dst.Slice(LengthSize, packetLength);
-        ReadOnlySequence<byte> ciphertext = receiveBufferROSequence.Slice(LengthSize, packetLength);
-        if (ciphertext.IsSingleSegment)
+        ReadOnlySpan<byte> src = buffer.Slice(LengthSize, packetLength);
+        while (!src.IsEmpty)
         {
-            PayloadCipher.ProcessBytes(ciphertext.FirstSpan, plaintext);
-        }
-        else
-        {
-            foreach (var memory in ciphertext)
-            {
-                PayloadCipher.ProcessBytes(memory.Span, plaintext);
-                plaintext = plaintext.Slice(memory.Length);
-            }
+            Span<byte> plaintext = writer.AllocGetSpan(1);
+            int length = Math.Min(src.Length, plaintext.Length);
+            PayloadCipher.ProcessBytes(src.Slice(0, length), plaintext);
+            writer.AppendAlloced(length);
+            src = src.Slice(length);
         }
 
-        decoded.AppendAlloced(decodedLength);
+        bytesConsumed = total_length;
         packet = new Packet(decoded);
-
-        receiveBuffer.Remove(total_length);
 
         _currentPacketLength = -1; // start decoding a new packet
 

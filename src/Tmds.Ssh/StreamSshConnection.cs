@@ -1,8 +1,8 @@
 ﻿// This file is part of Tmds.Ssh which is released under MIT.
 // See file LICENSE for full license details.
 
-using System.Buffers;
 using System.Diagnostics;
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -20,12 +20,14 @@ sealed class StreamSshConnection : SshConnection
         get
         {
             // Check no data was buffered past the last protocol exchange that would be lost by bypassing the connection.
-            Debug.Assert(_receiveBuffer.AsReadOnlySequence().IsEmpty);
+            Debug.Assert(_filled == _consumed);
             return _stream;
         }
     }
     private readonly Stream _stream;
-    private readonly Sequence _receiveBuffer;
+    private byte[]? _receiveBuffer;
+    private int _consumed;
+    private int _filled;
     private readonly Sequence _sendBuffer;
     private IPacketDecryptor _decryptor;
     private IPacketEncryptor _encryptor;
@@ -39,6 +41,9 @@ sealed class StreamSshConnection : SshConnection
     private Action? _keepAliveCallback;
     private Timer? _keepAliveTimer;
     private int _lastReceivedTime;
+
+    private ReadOnlySpan<byte> Unconsumed
+        => _receiveBuffer is null ? default : _receiveBuffer.AsSpan(_consumed, _filled - _consumed);
 
     public override void EnableKeepAlive(int period, Action callback)
     {
@@ -103,10 +108,9 @@ sealed class StreamSshConnection : SshConnection
 
         _logger = logger;
         _stream = stream;
-        _receiveBuffer = sequencePool.RentSequence();
         _sendBuffer = sequencePool.RentSequence();
-        _decryptor = new TransformAndHMacPacketDecryptor(SequencePool, new EncryptionCryptoTransform.EncryptionCryptoTransformNone(), new HMac.HMacNone());
-        _encryptor = new TransformAndHMacPacketEncryptor(new EncryptionCryptoTransform.EncryptionCryptoTransformNone(), new HMac.HMacNone());
+        _decryptor = new NonePacketDecryptor(SequencePool);
+        _encryptor = new NonePacketEncryptor();
     }
 
     public override async ValueTask<string> ReceiveLineAsync(int maxLength, CancellationToken ct)
@@ -118,7 +122,7 @@ sealed class StreamSshConnection : SshConnection
                 return line!;
             }
 
-            int received = await ReceiveAsync(ct).ConfigureAwait(false);
+            int received = await ReceiveAsync(ct, maxLength).ConfigureAwait(false);
             if (received == 0)
             {
                 throw new ConnectionClosedException("Peer closed connection while receiving line.");
@@ -127,19 +131,53 @@ sealed class StreamSshConnection : SshConnection
     }
 
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    private async ValueTask<int> ReceiveAsync(CancellationToken ct)
+    private async ValueTask<int> ReceiveAsync(CancellationToken ct, int maxLength)
     {
-        var memory = _receiveBuffer.AllocGetMemory(Constants.PreferredBufferSize);
-        int received = await _stream.ReadAsync(memory, ct).ConfigureAwait(false);
-        _receiveBuffer.AppendAlloced(received);
+        byte[]? buffer = _receiveBuffer;
+        if (buffer is null)
+        {
+            // The buffer starts small and grows (by doubling) to fit the largest packet received.
+            _receiveBuffer = buffer = ArrayPool<byte>.Shared.Rent(Constants.PreferredBufferSize);
+        }
+
+        // Compact the buffer when its available space cannot receive a full packet.
+        // There is nothing to compact when no bytes were consumed yet.
+        int length = _filled - _consumed;
+        int available = buffer.Length - _filled;
+        if (available < maxLength)
+        {
+            // Compact.
+            if (_consumed > 0)
+            {
+                buffer.AsSpan(_consumed, length).CopyTo(buffer);
+                _consumed = 0;
+                _filled = length;
+                available = buffer.Length - length;
+            }
+            // Resize.
+            else if (available == 0)
+            {
+                if (buffer.Length > maxLength)
+                {
+                    ThrowHelper.ThrowProtocolPacketTooLong();
+                }
+                byte[] newBuffer = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                buffer.AsSpan(0, _filled).CopyTo(newBuffer);
+                ArrayPool<byte>.Shared.Return(buffer);
+                _receiveBuffer = buffer = newBuffer;
+                available = newBuffer.Length - _filled;
+            }
+        }
+
+        int received = await _stream.ReadAsync(buffer.AsMemory(_filled, available), ct).ConfigureAwait(false);
+        _filled += received;
+
         return received;
     }
 
     private bool TryParseLine(int maxLength, out string? line)
     {
-        maxLength += NewLine.Length;
-
-        var data = _receiveBuffer.AsReadOnlySequence();
+        ReadOnlySpan<byte> data = Unconsumed;
         bool lineExpected = data.Length >= maxLength;
         if (lineExpected)
         {
@@ -147,19 +185,19 @@ sealed class StreamSshConnection : SshConnection
             data = data.Slice(0, maxLength);
         }
 
-        var reader = new SequenceReader<byte>(data);
-        if (reader.TryReadTo(out ReadOnlySequence<byte> lineSequence, NewLine))
+        int newLineIndex = data.IndexOf(NewLine);
+        if (newLineIndex >= 0)
         {
             try
             {
-                line = ProtocolEncoding.UTF8.GetString(lineSequence.ToArray());
+                line = ProtocolEncoding.UTF8.GetString(data.Slice(0, newLineIndex));
             }
             catch (DecoderFallbackException)
             {
                 ThrowHelper.ThrowDataInvalidUtf8();
                 throw;
             }
-            _receiveBuffer.Remove(reader.Consumed);
+            _consumed += newLineIndex + NewLine.Length;
             return true;
         }
 
@@ -177,8 +215,10 @@ sealed class StreamSshConnection : SshConnection
     {
         while (true)
         {
-            if (_decryptor.TryDecrypt(_receiveBuffer, _receiveSequenceNumber, maxLength, out Packet packet))
+            if (_decryptor.TryDecrypt(Unconsumed, _receiveSequenceNumber, maxLength, out int bytesConsumed, out Packet packet))
             {
+                _consumed += bytesConsumed;
+
                 _lastReceivedTime = GetTime();
 
                 _receiveSequenceNumber++;
@@ -196,10 +236,10 @@ sealed class StreamSshConnection : SshConnection
                 return p.Move();
             }
 
-            int received = await ReceiveAsync(ct).ConfigureAwait(false);
+            int received = await ReceiveAsync(ct, maxLength).ConfigureAwait(false);
             if (received == 0)
             {
-                if (_receiveBuffer.AsReadOnlySequence().IsEmpty)
+                if (_filled == _consumed)
                 {
                     return new Packet(null);
                 }
@@ -256,6 +296,19 @@ sealed class StreamSshConnection : SshConnection
         _decompressor = null;
         _compressorAlgorithm = clientToServer;
         _decompressorAlgorithm = serverToClient;
+
+        // This is called when a key exchange completes. Return the receive buffer to the pool
+        // so it is rented again (starting small, growing with the traffic) when new data is received.
+        // This releases the memory the buffer grew to for earlier traffic.
+        // When bytes are still buffered (the peer may have pipelined data after its
+        // SSH_MSG_NEWKEYS), the buffer is kept because those bytes must not be lost.
+        if (_receiveBuffer is not null && _filled == _consumed)
+        {
+            ArrayPool<byte>.Shared.Return(_receiveBuffer);
+            _receiveBuffer = null;
+            _filled = 0;
+            _consumed = 0;
+        }
     }
 
     public override void EnableCompression(bool authenticated)
@@ -308,7 +361,11 @@ sealed class StreamSshConnection : SshConnection
             }
         }
         _keepAliveTimer?.Dispose();
-        _receiveBuffer.Dispose();
+        if (_receiveBuffer is not null)
+        {
+            ArrayPool<byte>.Shared.Return(_receiveBuffer);
+            _receiveBuffer = null;
+        }
         _sendBuffer.Dispose();
         _encryptor.Dispose();
         _decryptor.Dispose();

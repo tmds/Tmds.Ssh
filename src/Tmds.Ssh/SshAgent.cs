@@ -24,7 +24,7 @@ namespace Tmds.Ssh
         private const string SessionBindExtension = "session-bind@openssh.com";
         private const uint SSH_AGENT_RSA_SHA2_256 = 2;
         private const uint SSH_AGENT_RSA_SHA2_512 = 4;
-        private const int MaxPacketSize = int.MaxValue; // We trust the SSH Agent.
+        private const int MaxPacketSize = 256 * 1024; // Same limit as OpenSSH's ssh client (MAX_AGENT_REPLY_LEN in authfd.c).
 
         public struct Identity
         {
@@ -309,62 +309,60 @@ namespace Tmds.Ssh
             public void Dispose()
             { }
 
-            public bool TryDecrypt(Sequence receiveBuffer, uint sequenceNumber, int maxLength, out Packet packet)
+            public bool TryDecrypt(ReadOnlySpan<byte> buffer, uint sequenceNumber, int maxLength, out int bytesConsumed, out Packet packet)
             {
                 packet = new Packet(null);
+                bytesConsumed = 0;
 
                 const int LengthSize = 4;
                 int packetLength = _currentPacketLength;
                 if (packetLength == -1)
                 {
                     // Wait for the packet length.
-                    if (receiveBuffer.Length < LengthSize)
+                    if (buffer.Length < LengthSize)
                     {
                         return false;
                     }
 
                     // Decode packet length into _currentPacketLength.
-                    Span<byte> lengthSpan = stackalloc byte[LengthSize];
-                    receiveBuffer.CopyTo(lengthSpan, length: LengthSize);
-                    _currentPacketLength = packetLength = (int)BinaryPrimitives.ReadUInt32BigEndian(lengthSpan);
-                    receiveBuffer.Remove(LengthSize);
+                    _currentPacketLength = packetLength = (int)BinaryPrimitives.ReadUInt32BigEndian(buffer);
                 }
 
                 if (packetLength > MaxPacketSize)
                 {
-                    throw new InvalidDataException($"SSH Agent packet length ({packetLength}) exceeds maximum packet length.");
+                    throw new InvalidDataException($"SSH Agent packet length ({packetLength}) exceeds maximum packet length ({MaxPacketSize}).");
                 }
 
                 // Wait for the packet content.
-                if (receiveBuffer.Length >= _currentPacketLength)
+                if (buffer.Length < LengthSize + packetLength)
                 {
-                    Sequence decoded = _sequencePool.RentSequence();
-
-                    // Translate from the SSH Agent packet format to the SSH packet format.
-
-                    byte paddingLength = 0;
-                    int dstPacketLength = packetLength + 1 + paddingLength; // add 1 byte for the padding length
-                    int totalLength = 4 + dstPacketLength; // 4 bytes for the length field
-                    Span<byte> dst = decoded.AllocGetSpan(4 + dstPacketLength);
-
-                    // packet_length
-                    BinaryPrimitives.WriteUInt32BigEndian(dst, (uint)dstPacketLength);
-                    // padding_length
-                    dst[4] = 0;
-                    // payload
-                    receiveBuffer.CopyTo(dst.Slice(5), packetLength);
-
-                    decoded.AppendAlloced(totalLength);
-
-                    receiveBuffer.Remove(packetLength);
-
-                    _currentPacketLength = -1;  // start decoding a new packet
-
-                    packet = new Packet(decoded, checkHeader: false);
-
-                    return true;
+                    return false;
                 }
-                return false;
+
+                Sequence decoded = _sequencePool.RentSequence();
+
+                // Translate from the SSH Agent packet format to the SSH packet format.
+
+                byte paddingLength = 0;
+                int dstPacketLength = packetLength + 1 + paddingLength; // add 1 byte for the padding length
+                int totalLength = 4 + dstPacketLength; // 4 bytes for the length field
+                Span<byte> dst = decoded.AllocGetSpan(4 + dstPacketLength);
+
+                // packet_length
+                BinaryPrimitives.WriteUInt32BigEndian(dst, (uint)dstPacketLength);
+                // padding_length
+                dst[4] = 0;
+                // payload
+                buffer.Slice(LengthSize, packetLength).CopyTo(dst.Slice(5));
+
+                decoded.AppendAlloced(totalLength);
+
+                _currentPacketLength = -1;  // start decoding a new packet
+
+                bytesConsumed = LengthSize + packetLength;
+                packet = new Packet(decoded, checkHeader: false);
+
+                return true;
             }
         }
     }
